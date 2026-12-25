@@ -537,6 +537,58 @@ a { color: var(--accent); }
   height: auto;
 }
 
+.image-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.article-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 1rem 0;
+  clear: both;
+}
+
+.article-gallery .article-image {
+  width: min(240px, 100%);
+  margin: 0;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 20, 26, 0.92);
+  cursor: zoom-out;
+}
+
+.lightbox img {
+  max-width: min(96vw, 1400px);
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+}
+
+.lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: #fffdf9;
+  color: #1c2430;
+  cursor: pointer;
+}
+
 .article-image figcaption,
 .image-credit {
   font-size: 0.875rem;

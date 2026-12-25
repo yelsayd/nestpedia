@@ -16,7 +16,8 @@ export type Block =
   | { type: "p"; parts: Part[] }
   | { type: "h3"; text: string }
   | { type: "ul"; items: Part[][] }
-  | { type: "image"; image: CandidateImage };
+  | { type: "image"; image: CandidateImage }
+  | { type: "gallery"; images: CandidateImage[] };
 
 export type SummaryRow = {
   label: string;
@@ -169,6 +170,11 @@ function blocksFrom(root: HTMLElement): Block[] {
         if (image) blocks.push({ type: "image", image });
         continue;
       }
+      if ((tag === "ul" || tag === "ol" || tag === "div") && /\bgallery\b/.test(classes)) {
+        const images = galleryImages(node);
+        if (images.length) blocks.push({ type: "gallery", images });
+        continue;
+      }
       if (tag === "p") {
         const parts = cleanParts(collectFrom(node));
         if (parts.length) blocks.push({ type: "p", parts });
@@ -226,9 +232,19 @@ export function splitArticle(html: string, articleTitle: string): ArticleSection
     const blocks = blocksFrom(section);
     if (blocks.length === 0 && heading) continue;
     const id = sectionId === "0" ? "core" : `section-${sectionId}`;
-    const numbered = blocks.map((block, index) =>
-      block.type === "image" ? { ...block, image: { ...block.image, id: `image-${id}-${index}` } } : block,
-    );
+    const numbered = blocks.map((block, index) => {
+      if (block.type === "image") return { ...block, image: { ...block.image, id: `image-${id}-${index}` } };
+      if (block.type === "gallery") {
+        return {
+          ...block,
+          images: block.images.map((image, imageIndex) => ({
+            ...image,
+            id: `image-${id}-${index}-${imageIndex}`,
+          })),
+        };
+      }
+      return block;
+    });
     result.push({ id, title, blocks: numbered, text: sectionText(title, numbered) });
   }
   if (!result.some((section) => section.id === "core")) {
@@ -254,6 +270,7 @@ export function sectionImages(sections: ArticleSection[]): CandidateImage[] {
     if (section.summary?.image) images.push(section.summary.image);
     for (const block of section.blocks) {
       if (block.type === "image") images.push(block.image);
+      if (block.type === "gallery") images.push(...block.images);
     }
   }
   return images;
@@ -272,6 +289,22 @@ function imageFromFigure(figure: HTMLElement): CandidateImage | null {
   if (!img) return null;
   const caption = plainText(figure.querySelector("figcaption"));
   return candidateFrom(img, caption);
+}
+
+function galleryImages(root: HTMLElement): CandidateImage[] {
+  if (insideSkippedImage(root)) return [];
+  const boxes = root.querySelectorAll(".gallerybox");
+  const items = boxes.length ? boxes : root.querySelectorAll("li");
+  const images: CandidateImage[] = [];
+  for (const item of items) {
+    if (insideSkippedImage(item)) continue;
+    const img = item.querySelector("img");
+    if (!img) continue;
+    const caption = plainText(item.querySelector(".gallerytext") ?? item.querySelector("figcaption"));
+    const image = candidateFrom(img, caption);
+    if (image) images.push(image);
+  }
+  return images;
 }
 
 function extractSummary(root: HTMLElement, articleTitle: string): ArticleSummary | null {
@@ -296,16 +329,21 @@ function extractSummary(root: HTMLElement, articleTitle: string): ArticleSummary
     if (index === 0 && text) title = text;
     const img = row.querySelector("img");
     if (img && !image) {
-      const next = rows[index + 1];
-      const nextCells = next
-        ? next.childNodes
-            .map((node) => node as HTMLElement)
-            .filter((node) => {
-              const tag = node.tagName?.toLowerCase() ?? "";
-              return tag === "td" || tag === "th";
-            })
-        : [];
-      caption = next && nextCells.length === 1 && !next.querySelector("th") ? plainText(next) : "";
+      const captionNode = row.querySelector(".infobox-caption") ?? row.querySelector("figcaption");
+      if (captionNode) {
+        caption = plainText(captionNode);
+      } else {
+        const next = rows[index + 1];
+        const nextCells = next
+          ? next.childNodes
+              .map((node) => node as HTMLElement)
+              .filter((node) => {
+                const tag = node.tagName?.toLowerCase() ?? "";
+                return tag === "td" || tag === "th";
+              })
+          : [];
+        caption = next && nextCells.length === 1 && !next.querySelector("th") ? plainText(next) : "";
+      }
       image = candidateFrom(img, caption);
       if (image) image = { ...image, id: "image-summary" };
       continue;

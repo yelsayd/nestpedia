@@ -31,7 +31,8 @@ type Block =
   | { type: "p"; parts: Part[] }
   | { type: "h3"; text: string }
   | { type: "ul"; items: Part[][] }
-  | { type: "image"; image: ShownImage };
+  | { type: "image"; image: ShownImage }
+  | { type: "gallery"; images: ShownImage[] };
 type Section = { id: string; title: string; blocks: Block[] };
 type Summary = {
   title: string;
@@ -73,15 +74,25 @@ function BackIcon() {
   );
 }
 
-function ArticleImage({ image, beside = false }: { image: ShownImage; beside?: boolean }) {
+function ArticleImage({
+  image,
+  beside = false,
+  onOpen,
+}: {
+  image: ShownImage;
+  beside?: boolean;
+  onOpen: (image: ShownImage) => void;
+}) {
   return (
     <figure className={beside ? "article-image beside" : "article-image"}>
-      <img
-        src={image.src}
-        alt={image.alt || image.caption}
-        width={image.width ?? undefined}
-        height={image.height ?? undefined}
-      />
+      <button type="button" className="image-open" onClick={() => onOpen(image)} aria-label="Show image fullscreen">
+        <img
+          src={image.src}
+          alt={image.alt || image.caption}
+          width={image.width ?? undefined}
+          height={image.height ?? undefined}
+        />
+      </button>
       {image.caption ? <figcaption>{image.caption}</figcaption> : null}
       <p className="image-credit">
         {image.credit ? `${image.credit}. ` : ""}
@@ -90,6 +101,25 @@ function ArticleImage({ image, beside = false }: { image: ShownImage; beside?: b
         <a href={image.fileUrl}>File page</a>
       </p>
     </figure>
+  );
+}
+
+function ImageLightbox({ image, onClose }: { image: ShownImage; onClose: () => void }) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label="Fullscreen image" onClick={onClose}>
+      <button type="button" className="lightbox-close" onClick={onClose} aria-label="Close fullscreen image">
+        Close
+      </button>
+      <img src={image.src} alt={image.alt || image.caption} />
+    </div>
   );
 }
 
@@ -111,6 +141,8 @@ function Reader() {
   const articleRef = useRef<Article | null>(null);
   const [tocOpen, setTocOpen] = useState(false);
   const [trail, setTrail] = useState<Crumb[]>([]);
+  const [lightbox, setLightbox] = useState<ShownImage | null>(null);
+  const closeLightbox = useRef(() => setLightbox(null)).current;
 
   useEffect(() => {
     setTrail(readTrail());
@@ -121,6 +153,7 @@ function Reader() {
     const controller = new AbortController();
     setArticle(null);
     setNotice("");
+    setLightbox(null);
     started.current = Date.now();
     if (!title) {
       return () => {
@@ -258,7 +291,7 @@ function Reader() {
         {article.summary ? (
           <aside className="summary-card">
             <h2>{article.summary.title}</h2>
-            {article.summary.image ? <ArticleImage image={article.summary.image} /> : null}
+            {article.summary.image ? <ArticleImage image={article.summary.image} onOpen={setLightbox} /> : null}
             {article.summary.image && article.summary.caption && !article.summary.image.caption ? (
               <p className="summary-caption">{article.summary.caption}</p>
             ) : null}
@@ -295,10 +328,21 @@ function Reader() {
           <section key={section.id} id={section.id}>
             {section.id === "core" ? null : <h2>{section.title}</h2>}
             {section.blocks.map((block, index) =>
-              block.type === "image" ? <ArticleImage image={block.image} beside key={`image-${index}`} /> : null,
+              block.type === "image" ? (
+                <ArticleImage image={block.image} beside onOpen={setLightbox} key={`image-${index}`} />
+              ) : null,
             )}
             {section.blocks.map((block, index) => {
               if (block.type === "image") return null;
+              if (block.type === "gallery") {
+                return (
+                  <div className="article-gallery" key={`gallery-${index}`}>
+                    {block.images.map((image) => (
+                      <ArticleImage image={image} onOpen={setLightbox} key={image.src} />
+                    ))}
+                  </div>
+                );
+              }
               if (block.type === "h3") {
                 return (
                   <h3 key={index} id={`${section.id}-h3-${index}`}>
@@ -371,6 +415,7 @@ function Reader() {
           ) : null}
         </>
       ) : null}
+      {lightbox ? <ImageLightbox image={lightbox} onClose={closeLightbox} /> : null}
     </>
   );
 }

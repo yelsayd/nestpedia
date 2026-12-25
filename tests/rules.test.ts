@@ -127,6 +127,48 @@ test("infobox style blocks do not leak into summary rows", () => {
   assert.match(summary, /Momordica lanata/);
 });
 
+test("an infobox caption in the image cell is kept", () => {
+  const html = `<div class="mw-parser-output">
+    <section data-mw-section-id="0">
+      <table class="infobox">
+        <tr><th colspan="2">Styx</th></tr>
+        <tr><td colspan="2" class="infobox-image">
+          <img resource="./File:Styx.jpg" src="//thumb.wikimedia.org/wikipedia/commons/thumb/s/styx.jpg/250px-styx.jpg" data-file-type="bitmap" width="250" height="160" />
+          <div class="infobox-caption">Thetis dips Achilles in Styx</div>
+        </td></tr>
+        <tr><th>Abode</th><td>Underworld</td></tr>
+      </table>
+      <p>Lead text.</p>
+    </section>
+  </div>`;
+  const core = splitArticle(html, "Styx")[0];
+  assert.equal(core?.summary?.image?.file, "File:Styx.jpg");
+  assert.equal(core?.summary?.caption, "Thetis dips Achilles in Styx");
+  assert.equal(core?.summary?.image?.caption, "Thetis dips Achilles in Styx");
+});
+
+test("gallery images keep their captions", () => {
+  const html = `<div class="mw-parser-output">
+    <section data-mw-section-id="0"><p>Lead text.</p></section>
+    <section data-mw-section-id="1">
+      <h2>Gallery</h2>
+      <ul class="gallery mw-gallery-packed">
+        <li class="gallerybox">
+          <img resource="./File:Charon.jpg" src="//thumb.wikimedia.org/wikipedia/commons/thumb/c/charon.jpg/250px-charon.jpg" data-file-type="bitmap" alt="Charon" width="120" height="160" />
+          <div class="gallerytext">Charon on the river</div>
+        </li>
+        <li class="gallerybox">
+          <img resource="./File:Blank.jpg" src="//thumb.wikimedia.org/wikipedia/commons/thumb/b/blank.jpg/250px-blank.jpg" data-file-type="bitmap" />
+        </li>
+      </ul>
+    </section>
+  </div>`;
+  const gallery = splitArticle(html, "Styx")[1]?.blocks.find((block) => block.type === "gallery");
+  assert.equal(gallery?.type, "gallery");
+  assert.equal(gallery && gallery.type === "gallery" ? gallery.images.length : 0, 1);
+  assert.equal(gallery && gallery.type === "gallery" ? gallery.images[0]?.caption : "", "Charon on the river");
+});
+
 test("images need a caption or alt text", () => {
   const html = `<div class="mw-parser-output">
     <section data-mw-section-id="0">

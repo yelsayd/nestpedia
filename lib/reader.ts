@@ -24,7 +24,10 @@ import {
 import { loadRules } from "./settings";
 import { fetchPage, fetchRelatedPages, type WikiPage } from "./wikipedia";
 
-export type DisplayBlock = Exclude<Block, { type: "image" }> | { type: "image"; image: ShownImage };
+export type DisplayBlock =
+  | Exclude<Block, { type: "image" } | { type: "gallery" }>
+  | { type: "image"; image: ShownImage }
+  | { type: "gallery"; images: ShownImage[] };
 
 export type DisplaySection = {
   id: string;
@@ -208,9 +211,18 @@ async function displayArticle(
       id: section.id,
       title: section.title,
       blocks: section.blocks.flatMap((block): DisplayBlock[] => {
-        if (block.type !== "image") return [block];
-        const image = licensed.get(block.image.id);
-        return image ? [{ type: "image", image }] : [];
+        if (block.type === "image") {
+          const image = licensed.get(block.image.id);
+          return image ? [{ type: "image", image }] : [];
+        }
+        if (block.type === "gallery") {
+          const images = block.images.flatMap((image) => {
+            const shown = licensed.get(image.id);
+            return shown ? [shown] : [];
+          });
+          return images.length ? [{ type: "gallery", images }] : [];
+        }
+        return [block];
       }),
     })),
     summary: displaySummary(core?.summary, licensed),
