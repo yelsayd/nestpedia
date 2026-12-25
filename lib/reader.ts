@@ -23,7 +23,7 @@ import {
   type Rules,
 } from "./rules";
 import { loadRules } from "./settings";
-import { fetchPage, type WikiPage } from "./wikipedia";
+import { fetchPage, fetchRelatedPages, type WikiPage } from "./wikipedia";
 
 export type DisplayBlock = Exclude<Block, { type: "image" }> | { type: "image"; image: ShownImage };
 
@@ -40,13 +40,27 @@ export type DisplaySummary = {
   rows: Array<{ label: string; parts: Part[] }>;
 };
 
+export type RelatedPage = {
+  title: string;
+  key: string;
+};
+
 type DisplayArticle = {
   sections: DisplaySection[];
   summary: DisplaySummary | null;
+  related: RelatedPage[];
 };
 
 export type OpenResult =
-  | { status: "ready"; title: string; wiki: string; revisionId: number; sections: DisplaySection[]; summary: DisplaySummary | null }
+  | {
+      status: "ready";
+      title: string;
+      wiki: string;
+      revisionId: number;
+      sections: DisplaySection[];
+      summary: DisplaySummary | null;
+      related: RelatedPage[];
+    }
   | { status: "unavailable" }
   | { status: "needs_key" };
 
@@ -61,8 +75,8 @@ type CacheRow = {
 
 function parseDisplay(value: CacheRow["display_json"]): DisplayArticle {
   const parsed = typeof value === "string" ? (JSON.parse(value) as DisplayArticle | DisplaySection[]) : value;
-  if (Array.isArray(parsed)) return { sections: parsed, summary: null };
-  return { sections: parsed.sections ?? [], summary: parsed.summary ?? null };
+  if (Array.isArray(parsed)) return { sections: parsed, summary: null, related: [] };
+  return { sections: parsed.sections ?? [], summary: parsed.summary ?? null, related: parsed.related ?? [] };
 }
 
 export async function blockedTitles(titles: string[], rules: Rules): Promise<Set<string>> {
@@ -98,6 +112,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
   if (hit && Date.now() - new Date(hit.checked_at).getTime() < CACHE_MS) {
     if (hit.blocked) return { status: "unavailable" };
     const display = parseDisplay(hit.display_json);
+    const related = await visibleRelated(display.related, rules);
     await recordDisplay(hit.resolved_title, hit.wiki, Number(hit.revision_id));
     return {
       status: "ready",
@@ -106,6 +121,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
       revisionId: Number(hit.revision_id),
       sections: display.sections,
       summary: display.summary,
+      related,
     };
   }
 
@@ -118,7 +134,14 @@ export async function openArticle(title: string): Promise<OpenResult> {
   const sections = splitArticle(page.html, page.key);
   const images = sectionImages(sections);
   if (!checkRequired) {
-    const display = await displayArticle(sections, sections.map((section) => section.id), images.map((image) => image.id), page.wiki);
+    const display = await displayArticle(
+      sections,
+      sections.map((section) => section.id),
+      images.map((image) => image.id),
+      page.wiki,
+      page.key,
+      rules,
+    );
     await storeChecked(rules, page, false, display, { mode: "unchecked" });
     await recordDisplay(page.key, page.wiki, page.revisionId);
     return {
@@ -128,6 +151,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
       revisionId: page.revisionId,
       sections: display.sections,
       summary: display.summary,
+      related: display.related,
     };
   }
 
@@ -152,8 +176,8 @@ export async function openArticle(title: string): Promise<OpenResult> {
 
   const decision = decideArticle(sectionIds, judgment);
   const display = decision.blocked
-    ? { sections: [], summary: null }
-    : await displayArticle(sections, decision.shown, passingImages(imageIds, judgment), page.wiki);
+    ? { sections: [], summary: null, related: [] }
+    : await displayArticle(sections, decision.shown, passingImages(imageIds, judgment), page.wiki, page.key, rules);
 
   await storeChecked(rules, page, decision.blocked, display, judgment);
 
@@ -173,6 +197,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
     revisionId: page.revisionId,
     sections: display.sections,
     summary: display.summary,
+    related: display.related,
   };
 }
 
@@ -181,6 +206,8 @@ async function displayArticle(
   shown: string[],
   allowedImages: string[],
   wiki: WikiPage["wiki"],
+  title: string,
+  rules: Rules,
 ): Promise<DisplayArticle> {
   const visible = shownSections(sections, shown);
   const allowed = new Set(allowedImages);
@@ -198,7 +225,25 @@ async function displayArticle(
       }),
     })),
     summary: displaySummary(core?.summary, licensed),
+    related: await visibleRelated(await relatedFor(wiki, title), rules),
   };
+}
+
+async function relatedFor(wiki: WikiPage["wiki"], title: string): Promise<RelatedPage[]> {
+  try {
+    const pages = await fetchRelatedPages(wiki, title);
+    return pages.map((page) => ({ title: page.title, key: page.key }));
+  } catch {
+    return [];
+  }
+}
+
+async function visibleRelated(pages: RelatedPage[], rules: Rules): Promise<RelatedPage[]> {
+  const blocked = await blockedTitles(
+    pages.flatMap((page) => [page.title, page.key]),
+    rules,
+  );
+  return pages.filter((page) => !blocked.has(page.title) && !blocked.has(page.key));
 }
 
 function displaySummary(summary: ArticleSummary | undefined, licensed: Map<string, ShownImage>): DisplaySummary | null {

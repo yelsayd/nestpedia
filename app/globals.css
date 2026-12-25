@@ -477,6 +477,20 @@ a { color: var(--accent); }
   line-height: 1.4;
 }
 
+.related-pages {
+  clear: both;
+  margin-top: 1.4rem;
+}
+
+.related-pages ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.related-pages li {
+  margin: 0.25rem 0;
+}
+
 .source {
   color: var(--muted);
   font-size: 0.9rem;

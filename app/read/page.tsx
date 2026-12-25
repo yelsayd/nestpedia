@@ -29,7 +29,15 @@ type Summary = {
   image: ShownImage | null;
   rows: Array<{ label: string; parts: Part[] }>;
 };
-type Article = { title: string; wiki: string; revisionId: number; sections: Section[]; summary: Summary | null };
+type RelatedPage = { title: string; key: string };
+type Article = {
+  title: string;
+  wiki: string;
+  revisionId: number;
+  sections: Section[];
+  summary: Summary | null;
+  related: RelatedPage[];
+};
 
 function Parts({ parts, onOpen }: { parts: Part[]; onOpen: (title: string) => void }) {
   return (
@@ -108,6 +116,7 @@ function Reader() {
             revisionId: body.revisionId,
             sections: body.sections,
             summary: body.summary ?? null,
+            related: body.related ?? [],
           };
           articleRef.current = next;
           setArticle(next);
@@ -265,6 +274,20 @@ function Reader() {
             })}
           </section>
         ))}
+        {article.related.length ? (
+          <section className="related-pages" id="related-pages">
+            <h2>Related pages</h2>
+            <ul>
+              {article.related.map((page) => (
+                <li key={page.key}>
+                  <button type="button" className="linkish" onClick={() => openTitle(page.key)}>
+                    {page.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         <p className="source">Text and images from Wikipedia.</p>
       </main>
       {contents.length ? (

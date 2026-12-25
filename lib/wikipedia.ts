@@ -115,6 +115,36 @@ async function readSearch(wiki: Wiki, encoded: string): Promise<SearchHit[]> {
     }));
 }
 
+export async function fetchRelatedPages(wiki: Wiki, title: string): Promise<SearchHit[]> {
+  const page = displayTitle(normalizeTitle(title));
+  if (!page) return [];
+  const params = new URLSearchParams({
+    action: "query",
+    format: "json",
+    formatversion: "2",
+    generator: "search",
+    gsrsearch: `morelike:${page}`,
+    gsrnamespace: "0",
+    gsrlimit: "3",
+    gsrqiprofile: "classic_noboostlinks",
+  });
+  const response = await wikiGet(wiki, `/w/api.php?${params}`);
+  if (!response.ok) return [];
+  const body = (await response.json()) as {
+    query?: { pages?: Array<{ title?: string; index?: number; ns?: number }> };
+  };
+  const current = page.toLowerCase();
+  return (body.query?.pages ?? [])
+    .filter((item) => item.title && item.ns === 0 && isMainspaceTitle(item.title) && item.title.toLowerCase() !== current)
+    .sort((a, b) => (a.index ?? 99) - (b.index ?? 99))
+    .slice(0, 3)
+    .map((item) => ({
+      title: item.title || "",
+      key: normalizeTitle(item.title || ""),
+      wiki,
+    }));
+}
+
 export async function fetchPage(title: string): Promise<WikiPage | null> {
   const requested = normalizeTitle(title);
   if (!isMainspaceTitle(requested)) return null;
