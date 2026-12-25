@@ -34,6 +34,7 @@ export default function ParentPage() {
   const [saved, setSaved] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [keyNote, setKeyNote] = useState("");
+  const [page, setPage] = useState<"rules" | "searches" | "reading">("rules");
   const saveTimer = useRef<number | null>(null);
   const latest = useRef<ParentState | null>(null);
 
@@ -168,7 +169,7 @@ export default function ParentPage() {
   return (
     <>
       <AppHeader mode="parent" />
-      <main className="shell">
+      <main className={unlocked && state ? "parent-layout" : "shell"}>
 
       {pinSet === null ? <p className="note">Loading</p> : null}
 
@@ -201,6 +202,20 @@ export default function ParentPage() {
 
       {unlocked && state ? (
         <>
+          <nav className="parent-sidebar" aria-label="Parent pages">
+            <button type="button" className={page === "rules" ? "current" : undefined} onClick={() => setPage("rules")}>
+              Rules
+            </button>
+            <button type="button" className={page === "searches" ? "current" : undefined} onClick={() => setPage("searches")}>
+              Searches
+            </button>
+            <button type="button" className={page === "reading" ? "current" : undefined} onClick={() => setPage("reading")}>
+              Reading log
+            </button>
+          </nav>
+          <div className="parent-main">
+          {page === "rules" ? (
+          <>
           <section className="panel">
             <h2>Gemini API key</h2>
             <p className="note">
@@ -289,7 +304,25 @@ export default function ParentPage() {
             {saved ? <p className="note">{saved}</p> : null}
             {error ? <p className="error">{error}</p> : null}
           </section>
+          </>
+          ) : null}
 
+          {page === "searches" ? (
+          <section className="panel">
+            <h2>Searches</h2>
+            <LogTable
+              rows={state.searches.map((row) => [when(row.created_at), row.query, titleList(row.titles)])}
+              headings={["Time", "Query", "Titles shown"]}
+            />
+            <h3>Blocks</h3>
+            <LogTable
+              rows={state.blocks.map((row) => [when(row.created_at), row.title, row.reason])}
+              headings={["Time", "Title", "Reason"]}
+            />
+          </section>
+          ) : null}
+
+          {page === "reading" ? (
           <section className="panel">
             <h2>Reading log</h2>
             <p className="note">
@@ -301,11 +334,6 @@ export default function ParentPage() {
                 Delete the log
               </button>
             </div>
-            <h3>Searches</h3>
-            <LogTable
-              rows={state.searches.map((row) => [when(row.created_at), row.query, titleList(row.titles)])}
-              headings={["Time", "Query", "Titles shown"]}
-            />
             <h3>Articles opened</h3>
             <LogTable
               rows={state.displays.map((row) => [
@@ -320,12 +348,9 @@ export default function ParentPage() {
               rows={state.reading.map((row) => [row.title, row.wiki, `${row.seconds}s`])}
               headings={["Title", "Edition", "Time"]}
             />
-            <h3>Blocks</h3>
-            <LogTable
-              rows={state.blocks.map((row) => [when(row.created_at), row.title, row.reason])}
-              headings={["Time", "Title", "Reason"]}
-            />
           </section>
+          ) : null}
+          </div>
         </>
       ) : null}
       </main>
