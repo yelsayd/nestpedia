@@ -2,10 +2,21 @@ import { parse, type HTMLElement, type Node } from "node-html-parser";
 
 export type Part = { text: string } | { text: string; title: string };
 
+export type CandidateImage = {
+  id: string;
+  file: string;
+  src: string;
+  caption: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+};
+
 export type Block =
   | { type: "p"; parts: Part[] }
   | { type: "h3"; text: string }
-  | { type: "ul"; items: Part[][] };
+  | { type: "ul"; items: Part[][] }
+  | { type: "image"; image: CandidateImage };
 
 export type ArticleSection = {
   id: string;
@@ -31,7 +42,6 @@ const SKIP_TITLES = new Set(
 );
 
 const DROP = new Set([
-  "figure",
   "img",
   "table",
   "style",
@@ -44,6 +54,9 @@ const DROP = new Set([
   "video",
   "nav",
 ]);
+
+const SKIP_IMAGE_HOST = /\b(navbox|metadata|mw-editsection|reference|noprint|sistersitebox|vertical-navbox)\b/;
+const IMAGE_FILE = /\.(apng|avif|bmp|gif|jpe?g|png|svg|webp)$/i;
 
 export function normalizeTitle(title: string): string {
   return title.trim().replace(/ /g, "_");
@@ -126,9 +139,18 @@ function blocksFrom(root: HTMLElement): Block[] {
       if (child.nodeType === 3) continue;
       const node = child as HTMLElement;
       const tag = node.tagName?.toLowerCase() ?? "";
-      if (DROP.has(tag) || tag === "h2") continue;
       const classes = node.getAttribute("class") ?? "";
-      if (/\b(navbox|infobox|metadata|mw-editsection|reference|noprint)\b/.test(classes)) continue;
+      if (/\b(navbox|metadata|mw-editsection|reference|noprint)\b/.test(classes)) continue;
+      if (/\binfobox\b/.test(classes)) {
+        for (const image of infoboxImages(node)) blocks.push({ type: "image", image });
+        continue;
+      }
+      if (DROP.has(tag) || tag === "h2") continue;
+      if (tag === "figure") {
+        const image = imageFromFigure(node);
+        if (image) blocks.push({ type: "image", image });
+        continue;
+      }
       if (tag === "p") {
         const parts = cleanParts(collectFrom(node));
         if (parts.length) blocks.push({ type: "p", parts });
@@ -163,7 +185,7 @@ function sectionText(title: string, blocks: Block[]): string {
     if (block.type === "p" || block.type === "h3") {
       const text = block.type === "h3" ? block.text : block.parts.map((part) => part.text).join("");
       if (text.trim()) lines.push(text.trim());
-    } else {
+    } else if (block.type === "ul") {
       for (const item of block.items) lines.push(item.map((part) => part.text).join("").trim());
     }
   }
@@ -185,7 +207,10 @@ export function splitArticle(html: string, articleTitle: string): ArticleSection
     const blocks = blocksFrom(section);
     if (blocks.length === 0 && heading) continue;
     const id = sectionId === "0" ? "core" : `section-${sectionId}`;
-    result.push({ id, title, blocks, text: sectionText(title, blocks) });
+    const numbered = blocks.map((block, index) =>
+      block.type === "image" ? { ...block, image: { ...block.image, id: `image-${id}-${index}` } } : block,
+    );
+    result.push({ id, title, blocks: numbered, text: sectionText(title, numbered) });
   }
   if (!result.some((section) => section.id === "core")) {
     result.unshift({
@@ -201,4 +226,101 @@ export function splitArticle(html: string, articleTitle: string): ArticleSection
 export function shownSections(sections: ArticleSection[], shown: string[]): ArticleSection[] {
   const allow = new Set(shown);
   return sections.filter((section) => allow.has(section.id));
+}
+
+export function sectionImages(sections: ArticleSection[]): CandidateImage[] {
+  const images: CandidateImage[] = [];
+  for (const section of sections) {
+    for (const block of section.blocks) {
+      if (block.type === "image") images.push(block.image);
+    }
+  }
+  return images;
+}
+
+export function imageCheckText(image: CandidateImage): string {
+  const lines: string[] = [];
+  if (image.caption) lines.push(`Caption: ${image.caption}`);
+  if (image.alt) lines.push(`Alt text: ${image.alt}`);
+  return lines.join("\n");
+}
+
+function imageFromFigure(figure: HTMLElement): CandidateImage | null {
+  if (insideSkippedImage(figure)) return null;
+  const img = figure.querySelector("img");
+  if (!img) return null;
+  const caption = plainText(figure.querySelector("figcaption"));
+  return candidateFrom(img, caption);
+}
+
+function infoboxImages(table: HTMLElement): CandidateImage[] {
+  const images: CandidateImage[] = [];
+  const rows = table.querySelectorAll("tr");
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    const img = row.querySelector("img");
+    if (!img) continue;
+    const next = rows[index + 1];
+    const caption = next && !next.querySelector("th") && next.querySelectorAll("td").length === 1 ? plainText(next) : "";
+    const image = candidateFrom(img, caption);
+    if (image) images.push(image);
+  }
+  return images;
+}
+
+function candidateFrom(img: HTMLElement, caption: string): CandidateImage | null {
+  const file = fileTitle(img.getAttribute("resource") || img.closest("a")?.getAttribute("href") || "");
+  const src = wikimediaSrc(img.getAttribute("src") || "");
+  const alt = (img.getAttribute("alt") || "").replace(/\s+/g, " ").trim();
+  const kind = (img.getAttribute("data-file-type") || "").toLowerCase();
+  if (!file || !src || !IMAGE_FILE.test(file)) return null;
+  if (kind && kind !== "bitmap" && kind !== "drawing") return null;
+  if (!caption && !alt) return null;
+  return {
+    id: "",
+    file,
+    src,
+    caption,
+    alt,
+    width: positiveInt(img.getAttribute("width")),
+    height: positiveInt(img.getAttribute("height")),
+  };
+}
+
+function fileTitle(value: string): string | null {
+  const decoded = decodeURIComponent(value.replace(/^\.\//, "")).replace(/ /g, "_");
+  if (!/^File:/i.test(decoded) || decoded.includes(":.") || decoded.length > 240) return null;
+  return `File:${decoded.slice(5)}`;
+}
+
+function wikimediaSrc(value: string): string | null {
+  const raw = value.startsWith("//") ? `https:${value}` : value;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
+    if (url.hostname !== "upload.wikimedia.org" && url.hostname !== "thumb.wikimedia.org") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function plainText(node: HTMLElement | null): string {
+  if (!node) return "";
+  return node.text.replace(/\s+/g, " ").trim();
+}
+
+function positiveInt(value: string | undefined): number | null {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function insideSkippedImage(node: HTMLElement): boolean {
+  let current: HTMLElement | null = node;
+  while (current) {
+    const classes = current.getAttribute("class") ?? "";
+    if (SKIP_IMAGE_HOST.test(classes)) return true;
+    current = current.parentNode instanceof Object && "tagName" in current.parentNode ? (current.parentNode as HTMLElement) : null;
+  }
+  return false;
 }

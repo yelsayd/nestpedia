@@ -5,10 +5,22 @@ import { AppHeader } from "../AppHeader";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 type Part = { text: string; title?: string };
+type ShownImage = {
+  src: string;
+  caption: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+  credit: string;
+  license: string;
+  licenseUrl: string;
+  fileUrl: string;
+};
 type Block =
   | { type: "p"; parts: Part[] }
   | { type: "h3"; text: string }
-  | { type: "ul"; items: Part[][] };
+  | { type: "ul"; items: Part[][] }
+  | { type: "image"; image: ShownImage };
 type Section = { id: string; title: string; blocks: Block[] };
 type Article = { title: string; wiki: string; revisionId: number; sections: Section[] };
 
@@ -131,6 +143,26 @@ function Reader() {
         <section key={section.id}>
           {section.id === "core" ? null : <h2>{section.title}</h2>}
           {section.blocks.map((block, index) => {
+            if (block.type === "image") {
+              const image = block.image;
+              return (
+                <figure className="article-image" key={index}>
+                  <img
+                    src={image.src}
+                    alt={image.alt || image.caption}
+                    width={image.width ?? undefined}
+                    height={image.height ?? undefined}
+                  />
+                  {image.caption ? <figcaption>{image.caption}</figcaption> : null}
+                  <p className="image-credit">
+                    {image.credit ? `${image.credit}. ` : ""}
+                    {image.licenseUrl ? <a href={image.licenseUrl}>{image.license}</a> : image.license}
+                    {". "}
+                    <a href={image.fileUrl}>File page</a>
+                  </p>
+                </figure>
+              );
+            }
             if (block.type === "h3") return <h3 key={index}>{block.text}</h3>;
             if (block.type === "ul") {
               return (
@@ -151,7 +183,7 @@ function Reader() {
           })}
         </section>
       ))}
-      <p className="source">Text from Wikipedia.</p>
+      <p className="source">Text and images from Wikipedia.</p>
       </main>
     </>
   );

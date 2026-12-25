@@ -1,9 +1,19 @@
-import { displayTitle, shownSections, splitArticle, type ArticleSection } from "./article";
+import {
+  displayTitle,
+  imageCheckText,
+  sectionImages,
+  shownSections,
+  splitArticle,
+  type ArticleSection,
+  type Block,
+} from "./article";
 import { sql } from "./db";
 import { geminiConfigured, judgeArticle } from "./gemini";
+import { showableImages, type ShownImage } from "./images";
 import {
   CACHE_MS,
   decideArticle,
+  passingImages,
   rulesAreActive,
   rulesKey,
   validJudgment,
@@ -13,10 +23,12 @@ import {
 import { loadRules } from "./settings";
 import { fetchPage, type WikiPage } from "./wikipedia";
 
+export type DisplayBlock = Exclude<Block, { type: "image" }> | { type: "image"; image: ShownImage };
+
 export type DisplaySection = {
   id: string;
   title: string;
-  blocks: ArticleSection["blocks"];
+  blocks: DisplayBlock[];
 };
 
 export type OpenResult =
@@ -88,12 +100,9 @@ export async function openArticle(title: string): Promise<OpenResult> {
   if (!page) return { status: "unavailable" };
 
   const sections = splitArticle(page.html, page.key);
+  const images = sectionImages(sections);
   if (!checkRequired) {
-    const display = sections.map((section) => ({
-      id: section.id,
-      title: section.title,
-      blocks: section.blocks,
-    }));
+    const display = await displaySections(sections, sections.map((section) => section.id), images.map((image) => image.id), page.wiki);
     await storeChecked(rules, page, false, display, { mode: "unchecked" });
     await recordDisplay(page.key, page.wiki, page.revisionId);
     return {
@@ -106,6 +115,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
   }
 
   const sectionIds = sections.map((section) => section.id);
+  const imageIds = images.map((image) => image.id);
   let judgment: Judgment;
   try {
     judgment = await judgeArticle({
@@ -114,20 +124,19 @@ export async function openArticle(title: string): Promise<OpenResult> {
       wiki: page.wiki,
       revisionId: page.revisionId,
       sections: sections.map((section) => ({ id: section.id, title: section.title, text: section.text })),
+      images: images.map((image) => ({ id: image.id, text: imageCheckText(image) })),
     });
   } catch {
     return { status: "unavailable" };
   }
-  if (!validJudgment(judgment, page.revisionId, rules.version, sectionIds)) {
+  if (!validJudgment(judgment, page.revisionId, rules.version, sectionIds, imageIds)) {
     return { status: "unavailable" };
   }
 
   const decision = decideArticle(sectionIds, judgment);
-  const display = shownSections(sections, decision.shown).map((section) => ({
-    id: section.id,
-    title: section.title,
-    blocks: section.blocks,
-  }));
+  const display = decision.blocked
+    ? []
+    : await displaySections(sections, decision.shown, passingImages(imageIds, judgment), page.wiki);
 
   await storeChecked(rules, page, decision.blocked, display, judgment);
 
@@ -147,6 +156,27 @@ export async function openArticle(title: string): Promise<OpenResult> {
     revisionId: page.revisionId,
     sections: display,
   };
+}
+
+async function displaySections(
+  sections: ArticleSection[],
+  shown: string[],
+  allowedImages: string[],
+  wiki: WikiPage["wiki"],
+): Promise<DisplaySection[]> {
+  const visible = shownSections(sections, shown);
+  const allowed = new Set(allowedImages);
+  const candidates = sectionImages(visible).filter((image) => allowed.has(image.id));
+  const licensed = await showableImages(candidates, wiki);
+  return visible.map((section) => ({
+    id: section.id,
+    title: section.title,
+    blocks: section.blocks.flatMap((block): DisplayBlock[] => {
+      if (block.type !== "image") return [block];
+      const image = licensed.get(block.image.id);
+      return image ? [{ type: "image", image }] : [];
+    }),
+  }));
 }
 
 async function storeChecked(

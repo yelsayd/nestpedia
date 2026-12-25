@@ -94,6 +94,7 @@ export function rulesKey(rules: Rules): string {
     switches: normalizeSwitches(rules.switches),
     custom: rules.custom.trim(),
     model: MODEL_ID,
+    images: 3,
   });
 }
 
@@ -105,11 +106,18 @@ export type SectionJudgment = {
   reason: string;
 };
 
+export type ImageJudgment = {
+  id: string;
+  verdict: Verdict;
+  reason: string;
+};
+
 export type Judgment = {
   rules_version: number;
   revision_id: number;
   core_context: { verdict: Verdict; reason: string };
   sections: SectionJudgment[];
+  images: ImageJudgment[];
 };
 
 export function isVerdict(value: unknown): value is Verdict {
@@ -145,11 +153,17 @@ export function decideArticle(
   };
 }
 
+export function passingImages(imageIds: string[], judgment: Judgment): string[] {
+  const byId = new Map((judgment.images ?? []).map((item) => [item.id, item]));
+  return imageIds.filter((id) => byId.get(id)?.verdict === "pass");
+}
+
 export function validJudgment(
   judgment: unknown,
   revisionId: number,
   rulesVersion: number,
   sectionIds: string[],
+  imageIds: string[] = [],
 ): judgment is Judgment {
   if (!judgment || typeof judgment !== "object") return false;
   const value = judgment as Judgment;
@@ -165,5 +179,14 @@ export function validJudgment(
     if (!isVerdict(section.verdict) || typeof section.reason !== "string") return false;
     seen.add(section.id);
   }
-  return seen.size === needed.length;
+  if (seen.size !== needed.length) return false;
+  const images = value.images ?? [];
+  if (!Array.isArray(images) || images.length !== imageIds.length) return false;
+  const seenImages = new Set<string>();
+  for (const image of images) {
+    if (!image || !imageIds.includes(image.id) || seenImages.has(image.id)) return false;
+    if (!isVerdict(image.verdict) || typeof image.reason !== "string") return false;
+    seenImages.add(image.id);
+  }
+  return seenImages.size === imageIds.length;
 }

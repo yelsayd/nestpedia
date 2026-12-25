@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideArticle, validJudgment, type Judgment } from "../lib/rules.ts";
-import { splitArticle } from "../lib/article.ts";
+import { decideArticle, passingImages, validJudgment, type Judgment } from "../lib/rules.ts";
+import { sectionImages, splitArticle } from "../lib/article.ts";
+import { licenseFromMetadata } from "../lib/images.ts";
 
 const judgment = (core: Judgment["core_context"]["verdict"], sections: Judgment["sections"]): Judgment => ({
   rules_version: 2,
   revision_id: 9,
   core_context: { verdict: core, reason: "core" },
   sections,
+  images: [],
 });
 
 test("core failure blocks the article", () => {
@@ -70,4 +72,72 @@ test("article split keeps the lead and drops references", () => {
   );
   assert.match(sections[0].text, /Lead text/);
   assert.equal(sections[0].blocks[0]?.type, "p");
+});
+
+test("images need a caption or alt text", () => {
+  const html = `<div class="mw-parser-output">
+    <section data-mw-section-id="0">
+      <figure typeof="mw:File/Thumb">
+        <a href="./File:Otter.jpg"><img resource="./File:Otter.jpg" src="//thumb.wikimedia.org/wikipedia/commons/thumb/o/otter.jpg/250px-otter.jpg" data-file-type="bitmap" width="250" height="160" /></a>
+        <figcaption>An otter on a rock</figcaption>
+      </figure>
+      <figure typeof="mw:File/Thumb">
+        <a href="./File:Blank.jpg"><img resource="./File:Blank.jpg" src="//thumb.wikimedia.org/wikipedia/commons/thumb/b/blank.jpg/250px-blank.jpg" data-file-type="bitmap" /></a>
+      </figure>
+      <p>Lead text.</p>
+    </section>
+  </div>`;
+  const images = sectionImages(splitArticle(html, "Otter"));
+  assert.equal(images.length, 1);
+  assert.equal(images[0]?.caption, "An otter on a rock");
+  assert.equal(images[0]?.alt, "");
+});
+
+test("a failing image stays hidden without blocking the article", () => {
+  const decision = decideArticle(
+    ["core", "section-1", "section-2", "section-3"],
+    judgment("pass", [
+      { id: "section-1", verdict: "pass", reason: "" },
+      { id: "section-2", verdict: "pass", reason: "" },
+      { id: "section-3", verdict: "pass", reason: "" },
+    ]),
+  );
+  assert.equal(decision.blocked, false);
+  assert.deepEqual(
+    passingImages(["image-core-0", "image-core-1"], {
+      ...judgment("pass", []),
+      images: [
+        { id: "image-core-0", verdict: "pass", reason: "" },
+        { id: "image-core-1", verdict: "fail", reason: "caption" },
+      ],
+    }),
+    ["image-core-0"],
+  );
+});
+
+test("an image is left out when the license cannot be shown", () => {
+  assert.equal(
+    licenseFromMetadata("File:Otter.jpg", "simple", "https://thumb.wikimedia.org/wikipedia/commons/thumb/o/otter.jpg", "image/jpeg", {}),
+    null,
+  );
+  assert.equal(
+    licenseFromMetadata("File:Poster.jpg", "en", "https://upload.wikimedia.org/wikipedia/en/p/poster.jpg", "image/jpeg", {
+      LicenseShortName: { value: "Fair use" },
+    }),
+    null,
+  );
+  const shown = licenseFromMetadata(
+    "File:Otter.jpg",
+    "simple",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/o/otter.jpg",
+    "image/jpeg",
+    {
+      LicenseShortName: { value: "CC BY-SA 4.0" },
+      LicenseUrl: { value: "https://creativecommons.org/licenses/by-sa/4.0" },
+      Artist: { value: "Patrick Gijsbers" },
+      AttributionRequired: { value: "true" },
+    },
+  );
+  assert.equal(shown?.license, "CC BY-SA 4.0");
+  assert.equal(shown?.credit, "Patrick Gijsbers");
 });

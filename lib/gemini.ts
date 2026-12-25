@@ -41,6 +41,7 @@ export async function judgeArticle(input: {
   wiki: string;
   revisionId: number;
   sections: Array<{ id: string; title: string; text: string }>;
+  images: Array<{ id: string; text: string }>;
 }): Promise<Judgment> {
   const key = await geminiKey();
   if (!key) throw new Error("missing_key");
@@ -57,8 +58,12 @@ export async function judgeArticle(input: {
       title: section.title,
       text: section.text.slice(0, 8000),
     })),
+    images: input.images.map((image) => ({
+      id: image.id,
+      text: image.text.slice(0, 2000),
+    })),
     instruction:
-      "Judge only the supplied Wikipedia text against the active rules. Do not rewrite, summarize, or add article text. Return pass, fail, or unsure for the core context and for every section except core. Unsure means the rule or the text is unclear. Echo rules_version and revision_id.",
+      "Judge only the supplied Wikipedia text against the active rules. Do not rewrite, summarize, or add article text. Return pass, fail, or unsure for the core context and for every section except core. For every image, judge the caption and the alt text if alt text is present. Fail the image if the caption or the alt text fails. Unsure means the rule or the text is unclear. Echo rules_version and revision_id.",
   };
 
   const response = await fetch(
@@ -99,8 +104,20 @@ export async function judgeArticle(input: {
                   required: ["id", "verdict", "reason"],
                 },
               },
+              images: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    id: { type: "STRING" },
+                    verdict: { type: "STRING", enum: ["pass", "fail", "unsure"] },
+                    reason: { type: "STRING" },
+                  },
+                  required: ["id", "verdict", "reason"],
+                },
+              },
             },
-            required: ["rules_version", "revision_id", "core_context", "sections"],
+            required: ["rules_version", "revision_id", "core_context", "sections", "images"],
           },
         },
       }),
