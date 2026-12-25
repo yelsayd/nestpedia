@@ -55,9 +55,9 @@ function BackIcon() {
   );
 }
 
-function ArticleImage({ image }: { image: ShownImage }) {
+function ArticleImage({ image, beside = false }: { image: ShownImage; beside?: boolean }) {
   return (
-    <figure className="article-image">
+    <figure className={beside ? "article-image beside" : "article-image"}>
       <img
         src={image.src}
         alt={image.alt || image.caption}
@@ -83,6 +83,7 @@ function Reader() {
   const [notice, setNotice] = useState("");
   const started = useRef<number>(Date.now());
   const articleRef = useRef<Article | null>(null);
+  const [tocOpen, setTocOpen] = useState(false);
 
   useEffect(() => {
     rememberHere();
@@ -233,8 +234,11 @@ function Reader() {
         {article.sections.map((section) => (
           <section key={section.id} id={section.id}>
             {section.id === "core" ? null : <h2>{section.title}</h2>}
+            {section.blocks.map((block, index) =>
+              block.type === "image" ? <ArticleImage image={block.image} beside key={`image-${index}`} /> : null,
+            )}
             {section.blocks.map((block, index) => {
-              if (block.type === "image") return <ArticleImage image={block.image} key={index} />;
+              if (block.type === "image") return null;
               if (block.type === "h3") {
                 return (
                   <h3 key={index} id={`${section.id}-h3-${index}`}>
@@ -263,6 +267,36 @@ function Reader() {
         ))}
         <p className="source">Text and images from Wikipedia.</p>
       </main>
+      {contents.length ? (
+        <>
+          <button
+            type="button"
+            className="toc-button"
+            aria-expanded={tocOpen}
+            aria-controls="article-contents"
+            onClick={() => setTocOpen((open) => !open)}
+          >
+            Contents
+          </button>
+          {tocOpen ? (
+            <nav className="toc-panel" id="article-contents" aria-label="Contents">
+              <h2>Contents</h2>
+              <ol>
+                {contents.map((item) => (
+                  <li key={item.id} className={item.level === 3 ? "toc-sub" : undefined}>
+                    <a
+                      href={`#${encodeURIComponent(item.id)}`}
+                      onClick={() => setTocOpen(false)}
+                    >
+                      {item.title}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          ) : null}
+        </>
+      ) : null}
     </>
   );
 }
