@@ -52,6 +52,16 @@ export const STARTER_SWITCHES = [
     label: "Core topic of harm",
     rule: "Fail the core context when the article is mainly about sexual content, graphic violence, or a how-to for harm.",
   },
+  {
+    id: "genitalia",
+    label: "Genitalia and sexual content",
+    rule: "Fail a section about genitalia, sexual anatomy, sexual acts, sexual advice, or pornography. Fail the core context if the article's main topic is any of those. A biological or medical description of genitalia still fails.",
+  },
+  {
+    id: "lgbtq",
+    label: "LGBTQ-related content",
+    rule: "Fail a section whose topic is LGBTQ identity, relationships, or related advocacy. Fail the core context if that is the article's main topic.",
+  },
 ] as const;
 
 export type SwitchId = (typeof STARTER_SWITCHES)[number]["id"];

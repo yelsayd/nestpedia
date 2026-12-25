@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideArticle, passingImages, validJudgment, type Judgment } from "../lib/rules.ts";
+import { activeRules, decideArticle, normalizeSwitches, passingImages, validJudgment, type Judgment } from "../lib/rules.ts";
 import { sectionImages, splitArticle } from "../lib/article.ts";
 import { licenseFromMetadata } from "../lib/images.ts";
 
@@ -10,6 +10,15 @@ const judgment = (core: Judgment["core_context"]["verdict"], sections: Judgment[
   core_context: { verdict: core, reason: "core" },
   sections,
   images: [],
+});
+
+test("new starter switches stay off until a parent turns them on", () => {
+  const switches = normalizeSwitches({ sexual: true });
+  assert.equal(switches.genitalia, false);
+  assert.equal(switches.lgbtq, false);
+  const lines = activeRules({ switches: { ...switches, genitalia: true }, custom: "", version: 1 });
+  assert.equal(lines.some((line) => line.startsWith("Genitalia and sexual content:")), true);
+  assert.equal(lines.some((line) => line.startsWith("LGBTQ-related content:")), false);
 });
 
 test("core failure blocks the article", () => {
