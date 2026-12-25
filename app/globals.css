@@ -179,6 +179,16 @@ a { color: var(--accent); }
   cursor: pointer;
 }
 
+.crumb-home {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.crumb-home svg {
+  display: block;
+}
+
 .crumb-current {
   color: var(--ink);
   overflow: hidden;
@@ -656,6 +666,23 @@ a { color: var(--accent); }
 
 .slider.on .slider-knob {
   transform: translateX(20px);
+}
+
+.custom-rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 8px;
+}
+
+.custom-rules-head label {
+  font-weight: 600;
+}
+
+.custom-rules-head .primary:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 textarea, .pin {

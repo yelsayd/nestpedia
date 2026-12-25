@@ -3,6 +3,17 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Crumb } from "./nav";
 
+function HomeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M12 4.2 3.5 11.2l1.3 1.5L6 11.7V20h5v-5h2v5h5v-8.3l1.2 1 1.3-1.5z"
+      />
+    </svg>
+  );
+}
+
 export function Breadcrumbs({
   crumbs,
   onHome,
@@ -59,8 +70,8 @@ export function Breadcrumbs({
   return (
     <nav ref={navRef} className="breadcrumbs" aria-label="Reading path">
       <div ref={measureRef} className="breadcrumbs-measure" aria-hidden="true">
-        <span data-home className="crumb">
-          Home
+        <span data-home className="crumb crumb-home">
+          <HomeIcon />
         </span>
         <span data-ellipsis className="crumb crumb-ellipsis">
           <span className="crumb-sep">/</span>…
@@ -74,8 +85,8 @@ export function Breadcrumbs({
       </div>
       <ol>
         <li>
-          <button type="button" className="crumb-link" onClick={onHome}>
-            Home
+          <button type="button" className="crumb-link crumb-home" aria-label="Home" onClick={onHome}>
+            <HomeIcon />
           </button>
         </li>
         {collapsed ? (

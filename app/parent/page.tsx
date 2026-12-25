@@ -35,7 +35,7 @@ export default function ParentPage() {
   const [apiKey, setApiKey] = useState("");
   const [keyNote, setKeyNote] = useState("");
   const [page, setPage] = useState<"rules" | "searches" | "reading">("rules");
-  const saveTimer = useRef<number | null>(null);
+  const [savedCustom, setSavedCustom] = useState("");
   const latest = useRef<ParentState | null>(null);
 
   async function refreshStatus() {
@@ -58,6 +58,7 @@ export default function ParentPage() {
     const next = (await response.json()) as ParentState;
     latest.current = next;
     setState(next);
+    setSavedCustom(next.custom);
   }
 
   useEffect(() => {
@@ -105,7 +106,7 @@ export default function ParentPage() {
     const body = (await response.json().catch(() => null)) as { version?: number; rulesActive?: boolean } | null;
     if (!response.ok || !body) {
       setError("The rules were not saved.");
-      return;
+      return false;
     }
     setState((current) => {
       if (!current) return current;
@@ -114,19 +115,20 @@ export default function ParentPage() {
       return updated;
     });
     setSaved("Rules saved.");
+    return true;
   }
 
-  function queueSave(next: ParentState, immediate: boolean) {
-    latest.current = next;
+  function saveSwitches(next: ParentState) {
+    const persisted = { ...next, custom: savedCustom };
+    latest.current = { ...next };
     setState(next);
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    if (immediate) {
-      void persistRules(next);
-      return;
-    }
-    saveTimer.current = window.setTimeout(() => {
-      if (latest.current) void persistRules(latest.current);
-    }, 500);
+    void persistRules(persisted);
+  }
+
+  async function saveCustom() {
+    if (!state || state.custom === savedCustom) return;
+    const next = { ...state, custom: state.custom };
+    if (await persistRules(next)) setSavedCustom(next.custom);
   }
 
   async function saveKey() {
@@ -262,13 +264,10 @@ export default function ParentPage() {
             {state.starter.map((item) => {
               const on = state.switches[item.id] === true;
               const toggle = () =>
-                queueSave(
-                  {
-                    ...state,
-                    switches: { ...state.switches, [item.id]: !on },
-                  },
-                  true,
-                );
+                saveSwitches({
+                  ...state,
+                  switches: { ...state.switches, [item.id]: !on },
+                });
               return (
                 <div className="switch" key={item.id} onClick={toggle}>
                   <button
@@ -287,14 +286,23 @@ export default function ParentPage() {
                 </div>
               );
             })}
-            <label>
-              Custom rules
-              <textarea
-                rows={5}
-                value={state.custom}
-                onChange={(event) => queueSave({ ...state, custom: event.target.value }, false)}
-              />
-            </label>
+            <div className="custom-rules-head">
+              <label htmlFor="custom-rules">Custom rules</label>
+              <button
+                type="button"
+                className="primary"
+                disabled={state.custom === savedCustom}
+                onClick={() => void saveCustom()}
+              >
+                Save
+              </button>
+            </div>
+            <textarea
+              id="custom-rules"
+              rows={5}
+              value={state.custom}
+              onChange={(event) => setState({ ...state, custom: event.target.value })}
+            />
             <div className="actions">
               <button type="button" className="quiet" onClick={lock}>
                 Lock
