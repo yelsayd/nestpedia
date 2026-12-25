@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { resetTrail } from "./nav";
 import { useEffect, useRef, useState } from "react";
 
 type Hit = { title: string; key: string };
@@ -73,6 +74,7 @@ function ReaderSearch() {
   function openHit(hit: Hit | undefined) {
     if (!hit) return;
     setHits([]);
+    resetTrail();
     router.push(`/read?title=${encodeURIComponent(hit.key)}`);
   }
 
@@ -128,6 +130,7 @@ export function AppHeader({ mode, readerSearch = false }: { mode: "reader" | "pa
 
   function openReaderHome() {
     sessionStorage.removeItem("nestpedia_query");
+    resetTrail();
     window.dispatchEvent(new Event("nestpedia-clear-search"));
     if (mode === "parent") void leaveParent();
   }

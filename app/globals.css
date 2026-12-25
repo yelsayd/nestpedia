@@ -115,6 +115,84 @@ a { color: var(--accent); }
   margin-bottom: 24px;
 }
 
+.breadcrumbs {
+  position: relative;
+  margin: 0 0 16px;
+  min-width: 0;
+}
+
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.breadcrumbs li {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.breadcrumbs li:last-child {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.crumb-sep {
+  margin: 0 0.4em;
+  color: var(--muted);
+}
+
+.crumb-link,
+.crumb-current {
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.crumb-link {
+  cursor: pointer;
+}
+
+.crumb-current {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumb-ellipsis {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.breadcrumbs-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.breadcrumbs-measure .crumb {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
 .brand {
   font-size: 2rem;
   letter-spacing: 0.01em;

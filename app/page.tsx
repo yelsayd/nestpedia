@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { AppHeader } from "./AppHeader";
-import { rememberHere } from "./nav";
+import { resetTrail } from "./nav";
 import { useEffect, useRef, useState } from "react";
 
 type Hit = { title: string; key: string };
@@ -16,10 +16,6 @@ export default function HomePage() {
   const [notice, setNotice] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const restored = useRef(false);
-
-  useEffect(() => {
-    rememberHere();
-  }, []);
 
   useEffect(() => {
     const saved = sessionStorage.getItem("nestpedia_query") ?? "";
@@ -102,6 +98,7 @@ export default function HomePage() {
               setActive((current) => (current - 1 + hits.length) % hits.length);
             } else if (event.key === "Enter" && hits[active]) {
               event.preventDefault();
+              resetTrail();
               router.push(`/read?title=${encodeURIComponent(hits[active].key)}`);
             }
           }}
@@ -123,7 +120,10 @@ export default function HomePage() {
                 className={index === active ? "active" : undefined}
                 aria-current={index === active ? "true" : undefined}
                 onMouseEnter={() => setActive(index)}
-                onClick={() => router.push(`/read?title=${encodeURIComponent(hit.key)}`)}
+                onClick={() => {
+                  resetTrail();
+                  router.push(`/read?title=${encodeURIComponent(hit.key)}`);
+                }}
               >
                 {hit.title}
               </button>

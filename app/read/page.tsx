@@ -2,7 +2,17 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppHeader } from "../AppHeader";
-import { rememberHere, takePrevious } from "../nav";
+import { Breadcrumbs } from "../Breadcrumbs";
+import {
+  dropCurrent,
+  hereHref,
+  previousHref,
+  readTrail,
+  recordOpened,
+  resetTrail,
+  truncateTo,
+  type Crumb,
+} from "../nav";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 type Part = { text: string; title?: string };
@@ -84,7 +94,7 @@ function ArticleImage({ image, beside = false }: { image: ShownImage; beside?: b
 }
 
 function leaveFailedOpen(router: { replace: (href: string) => void }) {
-  const previous = takePrevious();
+  const previous = previousHref();
   if (previous === "/" || previous.startsWith("/?")) {
     sessionStorage.setItem("nestpedia_notice", "That article did not open.");
   }
@@ -100,9 +110,10 @@ function Reader() {
   const started = useRef<number>(Date.now());
   const articleRef = useRef<Article | null>(null);
   const [tocOpen, setTocOpen] = useState(false);
+  const [trail, setTrail] = useState<Crumb[]>([]);
 
   useEffect(() => {
-    rememberHere();
+    setTrail(readTrail());
   }, [title]);
 
   useEffect(() => {
@@ -137,6 +148,7 @@ function Reader() {
           };
           articleRef.current = next;
           setArticle(next);
+          setTrail(recordOpened({ href: hereHref(), title: next.title }));
           return;
         }
         if (body.status === "needs_key") {
@@ -175,8 +187,26 @@ function Reader() {
   }
 
   function goBack() {
-    router.push(takePrevious());
+    const trailNow = readTrail();
+    if (trailNow[trailNow.length - 1]?.href === hereHref()) {
+      router.push(dropCurrent());
+      return;
+    }
+    router.push(previousHref());
   }
+
+  function goHome() {
+    resetTrail();
+    router.push("/");
+  }
+
+  function openCrumb(index: number) {
+    router.push(truncateTo(index));
+  }
+
+  const crumbs = (
+    <Breadcrumbs crumbs={trail} onHome={goHome} onCrumb={openCrumb} />
+  );
 
   if (!article) {
     return (
@@ -185,6 +215,7 @@ function Reader() {
         <main className="shell">
           {notice ? (
             <div className="panel">
+              {crumbs}
               <p className="note">{notice}</p>
               <div className="actions">
                 <button type="button" className="back-button" onClick={goBack}>
@@ -222,6 +253,7 @@ function Reader() {
             Back
           </button>
         </div>
+        {crumbs}
         <h1>{article.title}</h1>
         {article.summary ? (
           <aside className="summary-card">
