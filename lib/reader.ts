@@ -1,0 +1,186 @@
+import { displayTitle, shownSections, splitArticle, type ArticleSection } from "./article";
+import { sql } from "./db";
+import { geminiConfigured, judgeArticle } from "./gemini";
+import {
+  CACHE_MS,
+  decideArticle,
+  rulesAreActive,
+  rulesKey,
+  validJudgment,
+  type Judgment,
+  type Rules,
+} from "./rules";
+import { loadRules } from "./settings";
+import { fetchPage } from "./wikipedia";
+
+export type DisplaySection = {
+  id: string;
+  title: string;
+  blocks: ArticleSection["blocks"];
+};
+
+export type OpenResult =
+  | { status: "ready"; title: string; wiki: string; revisionId: number; sections: DisplaySection[] }
+  | { status: "unavailable" }
+  | { status: "needs_key" }
+  | { status: "needs_rules" };
+
+type CacheRow = {
+  wiki: string;
+  resolved_title: string;
+  revision_id: string | number;
+  blocked: boolean;
+  display_json: DisplaySection[] | string;
+  checked_at: string | Date;
+};
+
+function parseDisplay(value: CacheRow["display_json"]): DisplaySection[] {
+  if (typeof value === "string") return JSON.parse(value) as DisplaySection[];
+  return value;
+}
+
+export async function blockedTitles(titles: string[], rules: Rules): Promise<Set<string>> {
+  if (titles.length === 0) return new Set();
+  const key = rulesKey(rules);
+  const rows = await sql<{ requested_title: string; resolved_title: string }>(
+    `select requested_title, resolved_title from checked_articles
+     where rules_key = $1 and blocked = true and checked_at > now() - interval '183 days'`,
+    [key],
+  );
+  const blocked = new Set<string>();
+  for (const row of rows) {
+    blocked.add(row.requested_title.toLowerCase());
+    blocked.add(row.resolved_title.toLowerCase());
+    blocked.add(displayTitle(row.requested_title).toLowerCase());
+    blocked.add(displayTitle(row.resolved_title).toLowerCase());
+  }
+  return new Set(titles.filter((title) => blocked.has(title.toLowerCase())));
+}
+
+export async function openArticle(title: string): Promise<OpenResult> {
+  const rules = await loadRules();
+  if (!rulesAreActive(rules)) return { status: "needs_rules" };
+
+  const requested = title.trim().replace(/ /g, "_");
+  const cached = await sql<CacheRow>(
+    `select wiki, resolved_title, revision_id, blocked, display_json, checked_at
+     from checked_articles
+     where rules_key = $1 and lower(requested_title) = lower($2)
+     order by checked_at desc
+     limit 1`,
+    [rulesKey(rules), requested],
+  );
+  const hit = cached[0];
+  if (hit && Date.now() - new Date(hit.checked_at).getTime() < CACHE_MS) {
+    if (hit.blocked) return { status: "unavailable" };
+    const sections = parseDisplay(hit.display_json);
+    await recordDisplay(hit.resolved_title, hit.wiki, Number(hit.revision_id));
+    return {
+      status: "ready",
+      title: displayTitle(hit.resolved_title),
+      wiki: hit.wiki,
+      revisionId: Number(hit.revision_id),
+      sections,
+    };
+  }
+
+  if (!(await geminiConfigured())) return { status: "needs_key" };
+
+  const page = await fetchPage(requested);
+  if (!page) return { status: "unavailable" };
+
+  const sections = splitArticle(page.html, page.key);
+  const sectionIds = sections.map((section) => section.id);
+  let judgment: Judgment;
+  try {
+    judgment = await judgeArticle({
+      rules,
+      title: page.title,
+      wiki: page.wiki,
+      revisionId: page.revisionId,
+      sections: sections.map((section) => ({ id: section.id, title: section.title, text: section.text })),
+    });
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (!validJudgment(judgment, page.revisionId, rules.version, sectionIds)) {
+    return { status: "unavailable" };
+  }
+
+  const decision = decideArticle(sectionIds, judgment);
+  const display = shownSections(sections, decision.shown).map((section) => ({
+    id: section.id,
+    title: section.title,
+    blocks: section.blocks,
+  }));
+
+  await sql(
+    `insert into checked_articles
+      (rules_key, wiki, requested_title, resolved_title, revision_id, license_url, blocked, display_json, judgment_json, checked_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, now())
+     on conflict (rules_key, wiki, requested_title) do update set
+       resolved_title = excluded.resolved_title,
+       revision_id = excluded.revision_id,
+       license_url = excluded.license_url,
+       blocked = excluded.blocked,
+       display_json = excluded.display_json,
+       judgment_json = excluded.judgment_json,
+       checked_at = now()`,
+    [
+      rulesKey(rules),
+      page.wiki,
+      page.requestedTitle,
+      page.key,
+      page.revisionId,
+      page.licenseUrl,
+      decision.blocked,
+      JSON.stringify(display),
+      JSON.stringify(judgment),
+    ],
+  );
+
+  if (decision.blocked) {
+    await sql(
+      "insert into block_log (title, wiki, revision_id, rules_version, reason) values ($1, $2, $3, $4, $5)",
+      [page.title, page.wiki, page.revisionId, rules.version, decision.reason.slice(0, 500)],
+    );
+    return { status: "unavailable" };
+  }
+
+  await recordDisplay(page.key, page.wiki, page.revisionId);
+  return {
+    status: "ready",
+    title: page.title,
+    wiki: page.wiki,
+    revisionId: page.revisionId,
+    sections: display,
+  };
+}
+
+async function recordDisplay(title: string, wiki: string, revisionId: number): Promise<void> {
+  await sql("insert into display_log (title, wiki, revision_id) values ($1, $2, $3)", [
+    displayTitle(title),
+    wiki,
+    revisionId,
+  ]);
+}
+
+export async function recordSearch(query: string, titles: string[]): Promise<void> {
+  await sql("insert into search_log (query, titles) values ($1, $2::jsonb)", [
+    query.slice(0, 120),
+    JSON.stringify(titles),
+  ]);
+}
+
+export async function addReadingTime(wiki: string, title: string, seconds: number): Promise<void> {
+  const add = Math.max(0, Math.min(120, Math.floor(seconds)));
+  if (!add || !title) return;
+  await sql(
+    `insert into reading_time (wiki, title, seconds, updated_at)
+     values ($1, $2, $3, now())
+     on conflict (wiki, title) do update set
+       seconds = reading_time.seconds + excluded.seconds,
+       updated_at = now()`,
+    [wiki.slice(0, 16), title.slice(0, 180), add],
+  );
+}
