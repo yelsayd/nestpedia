@@ -11,7 +11,7 @@ import {
   type Rules,
 } from "./rules";
 import { loadRules } from "./settings";
-import { fetchPage } from "./wikipedia";
+import { fetchPage, type WikiPage } from "./wikipedia";
 
 export type DisplaySection = {
   id: string;
@@ -22,8 +22,7 @@ export type DisplaySection = {
 export type OpenResult =
   | { status: "ready"; title: string; wiki: string; revisionId: number; sections: DisplaySection[] }
   | { status: "unavailable" }
-  | { status: "needs_key" }
-  | { status: "needs_rules" };
+  | { status: "needs_key" };
 
 type CacheRow = {
   wiki: string;
@@ -59,8 +58,6 @@ export async function blockedTitles(titles: string[], rules: Rules): Promise<Set
 
 export async function openArticle(title: string): Promise<OpenResult> {
   const rules = await loadRules();
-  if (!rulesAreActive(rules)) return { status: "needs_rules" };
-
   const requested = title.trim().replace(/ /g, "_");
   const cached = await sql<CacheRow>(
     `select wiki, resolved_title, revision_id, blocked, display_json, checked_at
@@ -84,12 +81,30 @@ export async function openArticle(title: string): Promise<OpenResult> {
     };
   }
 
-  if (!(await geminiConfigured())) return { status: "needs_key" };
+  const checkRequired = rulesAreActive(rules);
+  if (checkRequired && !(await geminiConfigured())) return { status: "needs_key" };
 
   const page = await fetchPage(requested);
   if (!page) return { status: "unavailable" };
 
   const sections = splitArticle(page.html, page.key);
+  if (!checkRequired) {
+    const display = sections.map((section) => ({
+      id: section.id,
+      title: section.title,
+      blocks: section.blocks,
+    }));
+    await storeChecked(rules, page, false, display, { mode: "unchecked" });
+    await recordDisplay(page.key, page.wiki, page.revisionId);
+    return {
+      status: "ready",
+      title: page.title,
+      wiki: page.wiki,
+      revisionId: page.revisionId,
+      sections: display,
+    };
+  }
+
   const sectionIds = sections.map((section) => section.id);
   let judgment: Judgment;
   try {
@@ -114,6 +129,33 @@ export async function openArticle(title: string): Promise<OpenResult> {
     blocks: section.blocks,
   }));
 
+  await storeChecked(rules, page, decision.blocked, display, judgment);
+
+  if (decision.blocked) {
+    await sql(
+      "insert into block_log (title, wiki, revision_id, rules_version, reason) values ($1, $2, $3, $4, $5)",
+      [page.title, page.wiki, page.revisionId, rules.version, decision.reason.slice(0, 500)],
+    );
+    return { status: "unavailable" };
+  }
+
+  await recordDisplay(page.key, page.wiki, page.revisionId);
+  return {
+    status: "ready",
+    title: page.title,
+    wiki: page.wiki,
+    revisionId: page.revisionId,
+    sections: display,
+  };
+}
+
+async function storeChecked(
+  rules: Rules,
+  page: WikiPage,
+  blocked: boolean,
+  display: DisplaySection[],
+  judgment: unknown,
+): Promise<void> {
   await sql(
     `insert into checked_articles
       (rules_key, wiki, requested_title, resolved_title, revision_id, license_url, blocked, display_json, judgment_json, checked_at)
@@ -133,28 +175,11 @@ export async function openArticle(title: string): Promise<OpenResult> {
       page.key,
       page.revisionId,
       page.licenseUrl,
-      decision.blocked,
+      blocked,
       JSON.stringify(display),
       JSON.stringify(judgment),
     ],
   );
-
-  if (decision.blocked) {
-    await sql(
-      "insert into block_log (title, wiki, revision_id, rules_version, reason) values ($1, $2, $3, $4, $5)",
-      [page.title, page.wiki, page.revisionId, rules.version, decision.reason.slice(0, 500)],
-    );
-    return { status: "unavailable" };
-  }
-
-  await recordDisplay(page.key, page.wiki, page.revisionId);
-  return {
-    status: "ready",
-    title: page.title,
-    wiki: page.wiki,
-    revisionId: page.revisionId,
-    sections: display,
-  };
 }
 
 async function recordDisplay(title: string, wiki: string, revisionId: number): Promise<void> {

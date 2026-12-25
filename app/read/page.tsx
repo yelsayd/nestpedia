@@ -64,10 +64,6 @@ function Reader() {
           setNotice("This article cannot open until a parent saves the Gemini key.");
           return;
         }
-        if (body.status === "needs_rules") {
-          setNotice("This article cannot open until a parent turns on at least one rule.");
-          return;
-        }
         sessionStorage.setItem("nestpedia_notice", "That article did not open.");
         router.replace("/");
       })

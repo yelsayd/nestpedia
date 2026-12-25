@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   }
   const result = await openArticle(title);
   if (result.status === "ready") return NextResponse.json(result);
-  if (result.status === "needs_key" || result.status === "needs_rules") {
+  if (result.status === "needs_key") {
     return NextResponse.json({ status: result.status });
   }
   return NextResponse.json({ status: "unavailable" });
