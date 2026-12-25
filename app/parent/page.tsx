@@ -261,23 +261,22 @@ export default function ParentPage() {
             <p className="note">On blocks that topic. Off allows it.</p>
             {state.starter.map((item) => {
               const on = state.switches[item.id] === true;
+              const toggle = () =>
+                queueSave(
+                  {
+                    ...state,
+                    switches: { ...state.switches, [item.id]: !on },
+                  },
+                  true,
+                );
               return (
-                <div className="switch" key={item.id}>
+                <div className="switch" key={item.id} onClick={toggle}>
                   <button
                     type="button"
                     className={on ? "slider on" : "slider"}
                     role="switch"
                     aria-checked={on}
                     aria-label={`${item.label}. ${on ? "On, blocked" : "Off, allowed"}`}
-                    onClick={() =>
-                      queueSave(
-                        {
-                          ...state,
-                          switches: { ...state.switches, [item.id]: !on },
-                        },
-                        true,
-                      )
-                    }
                   >
                     <span className="slider-knob" />
                   </button>

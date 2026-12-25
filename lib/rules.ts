@@ -4,7 +4,7 @@ export const CACHE_MS = 1000 * 60 * 60 * 24 * 183;
 export const STARTER_SWITCHES = [
   {
     id: "sexual",
-    label: "Sexual content",
+    label: "Sexual acts, advice, and pornography",
     rule: "Fail a section that describes sexual acts, sexual advice, or pornography. Fail the core context if that is the article's main topic.",
   },
   {
@@ -54,8 +54,8 @@ export const STARTER_SWITCHES = [
   },
   {
     id: "genitalia",
-    label: "Genitalia and sexual content",
-    rule: "Fail a section about genitalia, sexual anatomy, sexual acts, sexual advice, or pornography. Fail the core context if the article's main topic is any of those. A biological or medical description of genitalia still fails.",
+    label: "Genitalia and sexual anatomy",
+    rule: "Fail a section about genitalia or sexual anatomy, including a biological or medical description, and related sexual content. Fail the core context if the article's main topic is genitalia, sexual anatomy, or related sexual content.",
   },
   {
     id: "lgbtq",

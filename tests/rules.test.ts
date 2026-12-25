@@ -17,7 +17,7 @@ test("new starter switches stay off until a parent turns them on", () => {
   assert.equal(switches.genitalia, false);
   assert.equal(switches.lgbtq, false);
   const lines = activeRules({ switches: { ...switches, genitalia: true }, custom: "", version: 1 });
-  assert.equal(lines.some((line) => line.startsWith("Genitalia and sexual content:")), true);
+  assert.equal(lines.some((line) => line.startsWith("Genitalia and sexual anatomy:")), true);
   assert.equal(lines.some((line) => line.startsWith("LGBTQ-related content:")), false);
 });
 
