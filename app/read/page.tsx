@@ -143,6 +143,10 @@ function Reader() {
           setNotice("This article cannot open until a parent saves the Gemini key.");
           return;
         }
+        if (body.status === "blocked") {
+          setNotice("This article is not available.");
+          return;
+        }
         leaveFailedOpen(router);
       })
       .catch((error: unknown) => {

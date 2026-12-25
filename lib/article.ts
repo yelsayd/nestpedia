@@ -75,6 +75,12 @@ export function normalizeTitle(title: string): string {
   return title.trim().replace(/ /g, "_");
 }
 
+export function canonicalTitle(title: string): string {
+  const key = normalizeTitle(title);
+  if (!key) return "";
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
 export function displayTitle(title: string): string {
   return title.replace(/_/g, " ");
 }

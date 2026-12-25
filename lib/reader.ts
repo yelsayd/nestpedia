@@ -1,4 +1,5 @@
 import {
+  canonicalTitle,
   displayTitle,
   imageCheckText,
   sectionImages,
@@ -62,6 +63,7 @@ export type OpenResult =
       related: RelatedPage[];
     }
   | { status: "unavailable" }
+  | { status: "blocked" }
   | { status: "needs_key" };
 
 type CacheRow = {
@@ -99,18 +101,18 @@ export async function blockedTitles(titles: string[], rules: Rules): Promise<Set
 
 export async function openArticle(title: string): Promise<OpenResult> {
   const rules = await loadRules();
-  const requested = title.trim().replace(/ /g, "_");
+  const requested = canonicalTitle(title);
   const cached = await sql<CacheRow>(
     `select wiki, resolved_title, revision_id, blocked, display_json, checked_at
      from checked_articles
-     where rules_key = $1 and lower(requested_title) = lower($2)
+     where rules_key = $1 and requested_title = $2
      order by checked_at desc
      limit 1`,
     [rulesKey(rules), requested],
   );
   const hit = cached[0];
   if (hit && Date.now() - new Date(hit.checked_at).getTime() < CACHE_MS) {
-    if (hit.blocked) return { status: "unavailable" };
+    if (hit.blocked) return { status: "blocked" };
     const display = parseDisplay(hit.display_json);
     const related = await visibleRelated(display.related, rules);
     await recordDisplay(hit.resolved_title, hit.wiki, Number(hit.revision_id));
@@ -186,7 +188,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
       "insert into block_log (title, wiki, revision_id, rules_version, reason) values ($1, $2, $3, $4, $5)",
       [page.title, page.wiki, page.revisionId, rules.version, decision.reason.slice(0, 500)],
     );
-    return { status: "unavailable" };
+    return { status: "blocked" };
   }
 
   await recordDisplay(page.key, page.wiki, page.revisionId);

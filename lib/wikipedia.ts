@@ -1,4 +1,4 @@
-import { displayTitle, isMainspaceTitle, normalizeTitle } from "./article";
+import { canonicalTitle, displayTitle, isMainspaceTitle, normalizeTitle } from "./article";
 
 export type Wiki = "simple" | "en";
 
@@ -146,7 +146,7 @@ export async function fetchRelatedPages(wiki: Wiki, title: string): Promise<Sear
 }
 
 export async function fetchPage(title: string): Promise<WikiPage | null> {
-  const requested = normalizeTitle(title);
+  const requested = canonicalTitle(title);
   if (!isMainspaceTitle(requested)) return null;
   const simple = await fetchRevision("simple", requested);
   if (simple) return simple;

@@ -68,6 +68,22 @@ test("a judgment missing a section is rejected", () => {
   );
 });
 
+test("a judgment may repeat the core section without being rejected", () => {
+  assert.equal(
+    validJudgment(
+      judgment("pass", [
+        { id: "core", verdict: "pass", reason: "core" },
+        { id: "section-1", verdict: "pass", reason: "" },
+        { id: "section-2", verdict: "pass", reason: "" },
+      ]),
+      9,
+      2,
+      ["core", "section-1", "section-2"],
+    ),
+    true,
+  );
+});
+
 test("article split keeps the lead and drops references", () => {
   const html = `<div class="mw-parser-output">
     <section data-mw-section-id="0"><p>Lead text about <a href="./Jupiter">a planet</a>.</p></section>

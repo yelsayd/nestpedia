@@ -105,7 +105,7 @@ export function rulesKey(rules: Rules): string {
     custom: rules.custom.trim(),
     model: MODEL_ID,
     images: 3,
-    reader: 3,
+    reader: 4,
   });
 }
 
@@ -183,10 +183,11 @@ export function validJudgment(
   if (typeof value.core_context.reason !== "string") return false;
   if (!Array.isArray(value.sections)) return false;
   const needed = sectionIds.filter((id) => id !== "core");
-  if (value.sections.length !== needed.length) return false;
+  const judged = value.sections.filter((section) => section && section.id !== "core");
+  if (judged.length !== needed.length) return false;
   const seen = new Set<string>();
-  for (const section of value.sections) {
-    if (!section || !needed.includes(section.id) || seen.has(section.id)) return false;
+  for (const section of judged) {
+    if (!needed.includes(section.id) || seen.has(section.id)) return false;
     if (!isVerdict(section.verdict) || typeof section.reason !== "string") return false;
     seen.add(section.id);
   }
