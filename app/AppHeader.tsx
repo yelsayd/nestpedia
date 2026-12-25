@@ -29,11 +29,19 @@ export function AppHeader({ mode }: { mode: "reader" | "parent" }) {
     await fetch("/api/parent/leave", { method: "POST", keepalive: true });
   }
 
+  function openReaderHome() {
+    sessionStorage.removeItem("nestpedia_query");
+    window.dispatchEvent(new Event("nestpedia-clear-search"));
+    if (mode === "parent") void leaveParent();
+  }
+
   return (
     <header className={mode === "parent" ? "site-header parent-header" : "site-header"}>
       <div className="site-header-inner">
         <div className="brand-row">
-          <p className="brand">Nestpedia</p>
+          <Link className="brand" href="/" onClick={openReaderHome}>
+            Nestpedia
+          </Link>
           {mode === "parent" ? <span className="mode-label">Parent view</span> : null}
         </div>
         {mode === "parent" ? (

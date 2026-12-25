@@ -33,6 +33,18 @@ export default function HomePage() {
   }, [query]);
 
   useEffect(() => {
+    function clearSearch() {
+      setQuery("");
+      setHits([]);
+      setNotice("");
+      setSearching(false);
+      sessionStorage.removeItem("nestpedia_query");
+    }
+    window.addEventListener("nestpedia-clear-search", clearSearch);
+    return () => window.removeEventListener("nestpedia-clear-search", clearSearch);
+  }, []);
+
+  useEffect(() => {
     setActive(0);
   }, [hits]);
 
