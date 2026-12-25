@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { resetTrail } from "./nav";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Hit = { title: string; key: string };
 
@@ -123,7 +123,15 @@ function ReaderSearch() {
   );
 }
 
-export function AppHeader({ mode, readerSearch = false }: { mode: "reader" | "parent"; readerSearch?: boolean }) {
+export function AppHeader({
+  mode,
+  readerSearch = false,
+  breadcrumbs,
+}: {
+  mode: "reader" | "parent";
+  readerSearch?: boolean;
+  breadcrumbs?: ReactNode;
+}) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -146,9 +154,11 @@ export function AppHeader({ mode, readerSearch = false }: { mode: "reader" | "pa
     if (mode === "parent") void leaveParent();
   }
 
+  const showHeaderCrumbs = Boolean(scrolled && breadcrumbs);
+
   return (
     <header
-      className={`${mode === "parent" ? "site-header parent-header" : "site-header"}${scrolled ? " is-scrolled" : ""}`}
+      className={`${mode === "parent" ? "site-header parent-header" : "site-header"}${scrolled ? " is-scrolled" : ""}${showHeaderCrumbs ? " has-header-crumbs" : ""}`}
     >
       <div className="site-header-inner">
         <div className="brand-row">
@@ -158,13 +168,14 @@ export function AppHeader({ mode, readerSearch = false }: { mode: "reader" | "pa
           {mode === "parent" ? <span className="mode-label">Parent view</span> : null}
         </div>
         {mode === "reader" && readerSearch ? <ReaderSearch /> : null}
+        {showHeaderCrumbs ? <div className="header-breadcrumbs">{breadcrumbs}</div> : null}
         {mode === "parent" ? (
           <Link className="reader-return" href="/" onClick={() => void leaveParent()}>
             <BookIcon />
             Go to reader view &gt;
           </Link>
         ) : (
-          <Link className="parent-entry" href="/parent">
+          <Link className="parent-entry" href="/parent" aria-label="Parent">
             <LockIcon />
             Parent
           </Link>

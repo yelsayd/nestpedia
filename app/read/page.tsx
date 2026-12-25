@@ -244,7 +244,7 @@ function Reader() {
   if (!article) {
     return (
       <>
-        <AppHeader mode="reader" readerSearch />
+        <AppHeader mode="reader" readerSearch breadcrumbs={notice ? crumbs : undefined} />
         <main className="shell">
           {notice ? (
             <div className="panel">
@@ -278,7 +278,7 @@ function Reader() {
 
   return (
     <>
-      <AppHeader mode="reader" readerSearch />
+      <AppHeader mode="reader" readerSearch breadcrumbs={crumbs} />
       <main className="shell article">
         <div className="top">
           <button type="button" className="back-button" onClick={goBack}>
