@@ -1,8 +1,8 @@
 # Nestpedia
 
-A family reader for Wikipedia. Search and article reading use English Wikipedia. If no switch is on and the custom rules box is empty, an article opens without an AI check. If any switch is on, or custom rules are not empty, the pinned revision is checked before the article is shown.
+A family reader for Wikipedia. Search and article reading use English Wikipedia. If no switch is on and the custom rules box is empty, an article opens without an AI check. If any switch is on, or custom rules are not empty, the title and lead of the pinned revision are checked before the article is shown. A failing or unsure core blocks the whole article. A passing core shows the later sections as well.
 
-An image is shown only when it has a caption or alt text, and only when that text passes the active filters. An image with neither caption nor alt text is left out. The image file is not loaded until that text check has passed. The file license, and the credit when the license requires one, are shown with the image. If the license cannot be shown, the image is left out.
+An image is shown only when it has a caption or alt text. An image with neither caption nor alt text is left out. The file license, and the credit when the license requires one, are shown with the image. If the license cannot be shown, the image is left out. A caption or alt text in the lead is part of the core text being judged.
 
 The parent can paste a Gemini API key on the parent settings page, behind the PIN. The check also reads `GEMINI_API_KEY` from the environment when no key is saved. A key is needed only when a check is required.
 

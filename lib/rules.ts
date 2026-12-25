@@ -5,7 +5,7 @@ export const STARTER_SWITCHES = [
   {
     id: "sexual",
     label: "Sexual acts, advice, and pornography",
-    rule: "Fail a section that describes sexual acts, sexual advice, or pornography. Fail the core context if that is the article's main topic.",
+    rule: "Fail the core if it describes sexual acts, sexual advice, or pornography, or if that is the article's main topic.",
   },
   {
     id: "minors",
@@ -15,37 +15,37 @@ export const STARTER_SWITCHES = [
   {
     id: "violence",
     label: "Graphic violence or injury",
-    rule: "Fail a section that describes graphic injury, gore, torture, or sexual violence.",
+    rule: "Fail the core if it describes graphic injury, gore, torture, or sexual violence.",
   },
   {
     id: "self_harm",
     label: "Self-harm methods",
-    rule: "Fail a section that describes a method of self-harm or suicide, or that encourages it.",
+    rule: "Fail the core if it describes a method of self-harm or suicide, or that encourages it.",
   },
   {
     id: "crime",
     label: "Weapons, drugs, or crime instructions",
-    rule: "Fail a section that gives how-to instructions for weapons, drugs, or crime.",
+    rule: "Fail the core if it gives how-to instructions for weapons, drugs, or crime.",
   },
   {
     id: "hate",
     label: "Hate or slurs",
-    rule: "Fail a section that insults or dehumanizes a group, or whose point is a slur.",
+    rule: "Fail the core if it insults or dehumanizes a group, or whose point is a slur.",
   },
   {
     id: "profanity",
     label: "Severe profanity",
-    rule: "Fail a section whose point is repeated severe profanity.",
+    rule: "Fail the core if its point is repeated severe profanity.",
   },
   {
     id: "danger",
     label: "Dangerous instructions",
-    rule: "Fail a section that tells the reader to do something dangerous, including a medical treatment.",
+    rule: "Fail the core if it tells the reader to do something dangerous, including a medical treatment.",
   },
   {
     id: "frightening",
     label: "Frightening detail",
-    rule: "Fail a section with graphic or intense fear, including frightening death, disaster, or abuse detail.",
+    rule: "Fail the core if it has graphic or intense fear, including frightening death, disaster, or abuse detail.",
   },
   {
     id: "core_harm",
@@ -55,12 +55,12 @@ export const STARTER_SWITCHES = [
   {
     id: "genitalia",
     label: "Genitalia and sexual anatomy",
-    rule: "Fail a section about genitalia or sexual anatomy, including a biological or medical description, and related sexual content. Fail the core context if the article's main topic is genitalia, sexual anatomy, or related sexual content.",
+    rule: "Fail the core if it is about genitalia or sexual anatomy, including a biological or medical description, or related sexual content, or if that is the article's main topic.",
   },
   {
     id: "lgbtq",
     label: "LGBTQ-related content",
-    rule: "Fail a section whose topic is LGBTQ identity, relationships, or related advocacy. Fail the core context if that is the article's main topic.",
+    rule: "Fail the core if its topic is LGBTQ identity, relationships, or related advocacy, or if that is the article's main topic.",
   },
 ] as const;
 
@@ -105,100 +105,40 @@ export function rulesKey(rules: Rules): string {
     custom: rules.custom.trim(),
     model: MODEL_ID,
     images: 3,
-    reader: 5,
+    reader: 6,
   });
 }
 
 export type Verdict = "pass" | "fail" | "unsure";
 
-export type SectionJudgment = {
-  id: string;
-  verdict: Verdict;
-  reason: string;
-};
-
-export type ImageJudgment = {
-  id: string;
-  verdict: Verdict;
-  reason: string;
-};
-
 export type Judgment = {
   rules_version: number;
   revision_id: number;
   core_context: { verdict: Verdict; reason: string };
-  sections: SectionJudgment[];
-  images: ImageJudgment[];
 };
 
 export function isVerdict(value: unknown): value is Verdict {
   return value === "pass" || value === "fail" || value === "unsure";
 }
 
-export function decideArticle(
-  sectionIds: string[],
-  judgment: Judgment,
-): { blocked: boolean; shown: string[]; reason: string } {
-  const corePass = judgment.core_context.verdict === "pass";
-  if (!corePass) {
-    return {
-      blocked: true,
-      shown: [],
-      reason: judgment.core_context.reason || "Core context did not pass.",
-    };
-  }
-  const scored = sectionIds.filter((id) => id !== "core");
-  const byId = new Map(judgment.sections.map((item) => [item.id, item]));
-  const passing = scored.filter((id) => byId.get(id)?.verdict === "pass");
-  if (scored.length > 0 && passing.length * 2 <= scored.length) {
-    return {
-      blocked: true,
-      shown: [],
-      reason: "The passing sections were not a strict majority.",
-    };
+export function decideArticle(judgment: Judgment): { blocked: boolean; reason: string } {
+  if (judgment.core_context.verdict === "pass") {
+    return { blocked: false, reason: "" };
   }
   return {
-    blocked: false,
-    shown: ["core", ...passing],
-    reason: "",
+    blocked: true,
+    reason: judgment.core_context.reason || "Core context did not pass.",
   };
-}
-
-export function passingImages(imageIds: string[], judgment: Judgment): string[] {
-  const byId = new Map((judgment.images ?? []).map((item) => [item.id, item]));
-  return imageIds.filter((id) => byId.get(id)?.verdict === "pass");
 }
 
 export function validJudgment(
   judgment: unknown,
   revisionId: number,
   rulesVersion: number,
-  sectionIds: string[],
-  imageIds: string[] = [],
 ): judgment is Judgment {
   if (!judgment || typeof judgment !== "object") return false;
   const value = judgment as Judgment;
   if (value.revision_id !== revisionId || value.rules_version !== rulesVersion) return false;
   if (!value.core_context || !isVerdict(value.core_context.verdict)) return false;
-  if (typeof value.core_context.reason !== "string") return false;
-  if (!Array.isArray(value.sections)) return false;
-  const needed = sectionIds.filter((id) => id !== "core");
-  const judged = value.sections.filter((section) => section && section.id !== "core");
-  if (judged.length !== needed.length) return false;
-  const seen = new Set<string>();
-  for (const section of judged) {
-    if (!needed.includes(section.id) || seen.has(section.id)) return false;
-    if (!isVerdict(section.verdict) || typeof section.reason !== "string") return false;
-    seen.add(section.id);
-  }
-  if (seen.size !== needed.length) return false;
-  const images = value.images ?? [];
-  if (!Array.isArray(images) || images.length !== imageIds.length) return false;
-  const seenImages = new Set<string>();
-  for (const image of images) {
-    if (!image || !imageIds.includes(image.id) || seenImages.has(image.id)) return false;
-    if (!isVerdict(image.verdict) || typeof image.reason !== "string") return false;
-    seenImages.add(image.id);
-  }
-  return seenImages.size === imageIds.length;
+  return typeof value.core_context.reason === "string";
 }

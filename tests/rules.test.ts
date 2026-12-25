@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeRules, decideArticle, normalizeSwitches, passingImages, validJudgment, type Judgment } from "../lib/rules.ts";
+import { activeRules, decideArticle, normalizeSwitches, validJudgment, type Judgment } from "../lib/rules.ts";
 import { sectionImages, splitArticle } from "../lib/article.ts";
 import { licenseFromMetadata } from "../lib/images.ts";
 
-const judgment = (core: Judgment["core_context"]["verdict"], sections: Judgment["sections"]): Judgment => ({
+const judgment = (core: Judgment["core_context"]["verdict"], reason = "core"): Judgment => ({
   rules_version: 2,
   revision_id: 9,
-  core_context: { verdict: core, reason: "core" },
-  sections,
-  images: [],
+  core_context: { verdict: core, reason },
 });
 
 test("new starter switches stay off until a parent turns them on", () => {
@@ -22,66 +20,26 @@ test("new starter switches stay off until a parent turns them on", () => {
 });
 
 test("core failure blocks the article", () => {
-  const decision = decideArticle(
-    ["core", "section-1", "section-2"],
-    judgment("fail", [
-      { id: "section-1", verdict: "pass", reason: "" },
-      { id: "section-2", verdict: "pass", reason: "" },
-    ]),
-  );
+  const decision = decideArticle(judgment("fail"));
   assert.equal(decision.blocked, true);
 });
 
-test("a tie does not show the article", () => {
-  const decision = decideArticle(
-    ["core", "section-1", "section-2"],
-    judgment("pass", [
-      { id: "section-1", verdict: "pass", reason: "" },
-      { id: "section-2", verdict: "fail", reason: "" },
-    ]),
-  );
+test("an unsure core does not show the article", () => {
+  const decision = decideArticle(judgment("unsure"));
   assert.equal(decision.blocked, true);
 });
 
-test("a strict majority hides only the failing section", () => {
-  const decision = decideArticle(
-    ["core", "section-1", "section-2", "section-3"],
-    judgment("pass", [
-      { id: "section-1", verdict: "pass", reason: "" },
-      { id: "section-2", verdict: "unsure", reason: "" },
-      { id: "section-3", verdict: "pass", reason: "" },
-    ]),
-  );
+test("a passing core shows the article", () => {
+  const decision = decideArticle(judgment("pass"));
   assert.equal(decision.blocked, false);
-  assert.deepEqual(decision.shown, ["core", "section-1", "section-3"]);
 });
 
-test("a judgment missing a section is rejected", () => {
-  assert.equal(
-    validJudgment(
-      judgment("pass", [{ id: "section-1", verdict: "pass", reason: "" }]),
-      9,
-      2,
-      ["core", "section-1", "section-2"],
-    ),
-    false,
-  );
+test("a judgment missing the core verdict is rejected", () => {
+  assert.equal(validJudgment({ rules_version: 2, revision_id: 9 }, 9, 2), false);
 });
 
-test("a judgment may repeat the core section without being rejected", () => {
-  assert.equal(
-    validJudgment(
-      judgment("pass", [
-        { id: "core", verdict: "pass", reason: "core" },
-        { id: "section-1", verdict: "pass", reason: "" },
-        { id: "section-2", verdict: "pass", reason: "" },
-      ]),
-      9,
-      2,
-      ["core", "section-1", "section-2"],
-    ),
-    true,
-  );
+test("a core judgment with the matching revision is accepted", () => {
+  assert.equal(validJudgment(judgment("pass"), 9, 2), true);
 });
 
 test("article split keeps the lead and drops references", () => {
@@ -188,26 +146,26 @@ test("images need a caption or alt text", () => {
   assert.equal(images[0]?.alt, "");
 });
 
-test("a failing image stays hidden without blocking the article", () => {
-  const decision = decideArticle(
-    ["core", "section-1", "section-2", "section-3"],
-    judgment("pass", [
-      { id: "section-1", verdict: "pass", reason: "" },
-      { id: "section-2", verdict: "pass", reason: "" },
-      { id: "section-3", verdict: "pass", reason: "" },
-    ]),
-  );
+test("a later image caption does not hide the image or block the article", () => {
+  const html = `<div class="mw-parser-output">
+    <section data-mw-section-id="0"><p>Lead text.</p></section>
+    <section data-mw-section-id="1">
+      <h2>Habitat</h2>
+      <figure typeof="mw:File/Thumb">
+        <a href="./File:Otter.jpg"><img resource="./File:Otter.jpg" src="//thumb.wikimedia.org/wikipedia/commons/thumb/o/otter.jpg/250px-otter.jpg" data-file-type="bitmap" width="250" height="160" /></a>
+        <figcaption>An otter on a rock</figcaption>
+      </figure>
+      <p>They live near water.</p>
+    </section>
+  </div>`;
+  const sections = splitArticle(html, "Otter");
+  const decision = decideArticle(judgment("pass"));
   assert.equal(decision.blocked, false);
   assert.deepEqual(
-    passingImages(["image-core-0", "image-core-1"], {
-      ...judgment("pass", []),
-      images: [
-        { id: "image-core-0", verdict: "pass", reason: "" },
-        { id: "image-core-1", verdict: "fail", reason: "caption" },
-      ],
-    }),
-    ["image-core-0"],
+    sections.map((section) => section.id),
+    ["core", "section-1"],
   );
+  assert.equal(sectionImages(sections).length, 1);
 });
 
 test("an image is left out when the license cannot be shown", () => {

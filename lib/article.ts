@@ -248,11 +248,6 @@ export function splitArticle(html: string, articleTitle: string): ArticleSection
   return result;
 }
 
-export function shownSections(sections: ArticleSection[], shown: string[]): ArticleSection[] {
-  const allow = new Set(shown);
-  return sections.filter((section) => allow.has(section.id));
-}
-
 export function sectionImages(sections: ArticleSection[]): CandidateImage[] {
   const images: CandidateImage[] = [];
   for (const section of sections) {
