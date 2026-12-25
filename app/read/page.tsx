@@ -41,6 +41,7 @@ type Summary = {
   rows: Array<{ label: string; parts: Part[] }>;
 };
 type RelatedPage = { title: string; key: string };
+type TocItem = { id: string; title: string; children: Array<{ id: string; title: string }> };
 type Article = {
   title: string;
   wiki: string;
@@ -104,6 +105,59 @@ function ArticleImage({
   );
 }
 
+function TocList({
+  items,
+  expanded,
+  onToggle,
+  onJump,
+}: {
+  items: TocItem[];
+  expanded: Set<string>;
+  onToggle: (id: string) => void;
+  onJump?: () => void;
+}) {
+  return (
+    <ul className="toc-list">
+      {items.map((item) => {
+        const open = expanded.has(item.id);
+        return (
+          <li key={item.id}>
+            <div className="toc-row">
+              {item.children.length ? (
+                <button
+                  type="button"
+                  className="toc-toggle"
+                  aria-expanded={open}
+                  aria-label={open ? `Collapse ${item.title}` : `Expand ${item.title}`}
+                  onClick={() => onToggle(item.id)}
+                >
+                  {open ? "▾" : "▸"}
+                </button>
+              ) : (
+                <span className="toc-toggle-spacer" aria-hidden="true" />
+              )}
+              <a href={`#${encodeURIComponent(item.id)}`} onClick={onJump}>
+                {item.title}
+              </a>
+            </div>
+            {item.children.length && open ? (
+              <ul className="toc-sublist">
+                {item.children.map((child) => (
+                  <li key={child.id}>
+                    <a href={`#${encodeURIComponent(child.id)}`} onClick={onJump}>
+                      {child.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ImageLightbox({ image, onClose }: { image: ShownImage; onClose: () => void }) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -140,6 +194,7 @@ function Reader() {
   const started = useRef<number>(Date.now());
   const articleRef = useRef<Article | null>(null);
   const [tocOpen, setTocOpen] = useState(false);
+  const [tocExpanded, setTocExpanded] = useState<Set<string>>(new Set());
   const [trail, setTrail] = useState<Crumb[]>([]);
   const [lightbox, setLightbox] = useState<ShownImage | null>(null);
   const closeLightbox = useRef(() => setLightbox(null)).current;
@@ -154,6 +209,8 @@ function Reader() {
     setArticle(null);
     setNotice("");
     setLightbox(null);
+    setTocOpen(false);
+    setTocExpanded(new Set());
     started.current = Date.now();
     if (!title) {
       return () => {
@@ -267,14 +324,22 @@ function Reader() {
     );
   }
 
-  const contents = article.sections.flatMap((section) => {
+  const contents: TocItem[] = article.sections.flatMap((section) => {
     if (section.id === "core") return [];
-    const items = [{ id: section.id, title: section.title, level: 2 }];
-    section.blocks.forEach((block, index) => {
-      if (block.type === "h3") items.push({ id: `${section.id}-h3-${index}`, title: block.text, level: 3 });
-    });
-    return items;
+    const children = section.blocks.flatMap((block, index) =>
+      block.type === "h3" ? [{ id: `${section.id}-h3-${index}`, title: block.text }] : [],
+    );
+    return [{ id: section.id, title: section.title, children }];
   });
+
+  function toggleToc(id: string) {
+    setTocExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   return (
     <>
@@ -315,13 +380,7 @@ function Reader() {
         {contents.length ? (
           <nav className="toc" aria-label="Contents">
             <h2>Contents</h2>
-            <ol>
-              {contents.map((item) => (
-                <li key={item.id} className={item.level === 3 ? "toc-sub" : undefined}>
-                  <a href={`#${encodeURIComponent(item.id)}`}>{item.title}</a>
-                </li>
-              ))}
-            </ol>
+            <TocList items={contents} expanded={tocExpanded} onToggle={toggleToc} />
           </nav>
         ) : null}
         {article.sections.map((section) => (
@@ -399,18 +458,12 @@ function Reader() {
           {tocOpen ? (
             <nav className="toc-panel" id="article-contents" aria-label="Contents">
               <h2>Contents</h2>
-              <ol>
-                {contents.map((item) => (
-                  <li key={item.id} className={item.level === 3 ? "toc-sub" : undefined}>
-                    <a
-                      href={`#${encodeURIComponent(item.id)}`}
-                      onClick={() => setTocOpen(false)}
-                    >
-                      {item.title}
-                    </a>
-                  </li>
-                ))}
-              </ol>
+              <TocList
+                items={contents}
+                expanded={tocExpanded}
+                onToggle={toggleToc}
+                onJump={() => setTocOpen(false)}
+              />
             </nav>
           ) : null}
         </>
