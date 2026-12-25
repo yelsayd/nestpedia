@@ -80,7 +80,7 @@ export default function HomePage() {
     <>
       <AppHeader mode="reader" />
       <main className="shell">
-      <label>
+      <label className="home-search">
         <span className="quiet">Search</span>
         <input
           className="search"

@@ -124,6 +124,17 @@ function ReaderSearch() {
 }
 
 export function AppHeader({ mode, readerSearch = false }: { mode: "reader" | "parent"; readerSearch?: boolean }) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    function onScroll() {
+      setScrolled(window.scrollY > 0);
+    }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   async function leaveParent() {
     await fetch("/api/parent/leave", { method: "POST", keepalive: true });
   }
@@ -136,7 +147,9 @@ export function AppHeader({ mode, readerSearch = false }: { mode: "reader" | "pa
   }
 
   return (
-    <header className={mode === "parent" ? "site-header parent-header" : "site-header"}>
+    <header
+      className={`${mode === "parent" ? "site-header parent-header" : "site-header"}${scrolled ? " is-scrolled" : ""}`}
+    >
       <div className="site-header-inner">
         <div className="brand-row">
           <Link className="brand" href="/" onClick={openReaderHome}>
