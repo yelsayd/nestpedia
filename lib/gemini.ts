@@ -121,7 +121,7 @@ export async function judgeArticle(input: {
           },
         },
       }),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(60000),
     },
   );
 

@@ -1,6 +1,6 @@
 # Nestpedia
 
-A family reader for Wikipedia. Search looks up Simple English first and falls back to English Wikipedia. If no switch is on and the custom rules box is empty, an article opens without an AI check. If any switch is on, or custom rules are not empty, the pinned revision is checked before the article is shown.
+A family reader for Wikipedia. Search and article reading use English Wikipedia. If no switch is on and the custom rules box is empty, an article opens without an AI check. If any switch is on, or custom rules are not empty, the pinned revision is checked before the article is shown.
 
 An image is shown only when it has a caption or alt text, and only when that text passes the active filters. An image with neither caption nor alt text is left out. The image file is not loaded until that text check has passed. The file license, and the credit when the license requires one, are shown with the image. If the license cannot be shown, the image is left out.
 

@@ -60,7 +60,7 @@ async function wikiGet(wiki: Wiki, path: string): Promise<Response> {
         "Accept-Encoding": "gzip",
       },
       redirect: "manual",
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(25000),
     });
     if (response.status === 429 || response.status >= 500) {
       await new Promise((resolve) => setTimeout(resolve, 800));
@@ -71,7 +71,7 @@ async function wikiGet(wiki: Wiki, path: string): Promise<Response> {
           "Accept-Encoding": "gzip",
         },
         redirect: "manual",
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(25000),
       });
     }
     return response;
@@ -84,20 +84,7 @@ export async function searchTitles(query: string): Promise<SearchHit[]> {
   const q = query.trim().slice(0, 80);
   if (!q) return [];
   const encoded = encodeURIComponent(q);
-  const [simple, english] = await Promise.all([
-    readSearch("simple", encoded),
-    readSearch("en", encoded),
-  ]);
-  const seen = new Set<string>();
-  const hits: SearchHit[] = [];
-  for (const hit of [...simple, ...english]) {
-    const key = hit.key.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    hits.push(hit);
-    if (hits.length >= 8) break;
-  }
-  return hits;
+  return readSearch("en", encoded);
 }
 
 async function readSearch(wiki: Wiki, encoded: string): Promise<SearchHit[]> {
@@ -148,8 +135,6 @@ export async function fetchRelatedPages(wiki: Wiki, title: string): Promise<Sear
 export async function fetchPage(title: string): Promise<WikiPage | null> {
   const requested = canonicalTitle(title);
   if (!isMainspaceTitle(requested)) return null;
-  const simple = await fetchRevision("simple", requested);
-  if (simple) return simple;
   return fetchRevision("en", requested);
 }
 
