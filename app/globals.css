@@ -90,6 +90,7 @@ a { color: var(--accent); }
   color: #1f6f6a;
   font-size: 1.15rem;
   padding: 12px 18px;
+  white-space: nowrap;
 }
 
 .quiet {

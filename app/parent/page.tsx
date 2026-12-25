@@ -243,11 +243,7 @@ export default function ParentPage() {
 
           <section className="panel">
             <h2>Rules</h2>
-            <p className="note">
-              Each switch starts off. On means that topic is blocked. Off means that topic is allowed. A change saves
-              itself. At least one switch or a custom rule must be on before an article can open. The check does not
-              receive a child&apos;s age.
-            </p>
+            <p className="note">On blocks that topic. Off allows it.</p>
             {state.starter.map((item) => {
               const on = state.switches[item.id] === true;
               return (

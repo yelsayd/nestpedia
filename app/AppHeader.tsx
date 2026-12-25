@@ -34,12 +34,12 @@ export function AppHeader({ mode }: { mode: "reader" | "parent" }) {
       <div className="site-header-inner">
         <div>
           <p className="brand">Nestpedia</p>
-          <p className="mode-label">{mode === "parent" ? "Parent view" : "Reader view"}</p>
+          {mode === "parent" ? <p className="mode-label">Parent view</p> : null}
         </div>
         {mode === "parent" ? (
           <Link className="reader-return" href="/" onClick={() => void leaveParent()}>
             <BookIcon />
-            Reader
+            Go to reader view &gt;
           </Link>
         ) : (
           <Link className="parent-entry" href="/parent">
