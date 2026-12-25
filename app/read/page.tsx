@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { AppHeader } from "../AppHeader";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 type Part = { text: string; title?: string };
@@ -32,6 +33,7 @@ function Reader() {
   const params = useSearchParams();
   const title = params.get("title") ?? "";
   const [article, setArticle] = useState<Article | null>(null);
+  const [notice, setNotice] = useState("");
   const started = useRef<number>(Date.now());
   const articleRef = useRef<Article | null>(null);
 
@@ -58,10 +60,22 @@ function Reader() {
           setArticle(next);
           return;
         }
+        if (body.status === "needs_key") {
+          setNotice("This article cannot open until a parent saves the Gemini key.");
+          return;
+        }
+        if (body.status === "needs_rules") {
+          setNotice("This article cannot open until a parent turns on at least one rule.");
+          return;
+        }
+        sessionStorage.setItem("nestpedia_notice", "That article did not open.");
         router.replace("/");
       })
       .catch(() => {
-        if (!cancelled) router.replace("/");
+        if (!cancelled) {
+          sessionStorage.setItem("nestpedia_notice", "That article did not open.");
+          router.replace("/");
+        }
       });
     return () => {
       cancelled = true;
@@ -85,16 +99,32 @@ function Reader() {
 
   if (!article) {
     return (
-      <main className="shell">
-        <div className="spinner-wrap">
-          <div className="spinner" aria-label="Loading" />
-        </div>
-      </main>
+      <>
+        <AppHeader mode="reader" />
+        <main className="shell">
+          {notice ? (
+            <div className="panel">
+              <p className="note">{notice}</p>
+              <div className="actions">
+                <button type="button" className="primary" onClick={() => router.push("/")}>
+                  Back to search
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="spinner-wrap">
+              <div className="spinner" aria-label="Loading" />
+            </div>
+          )}
+        </main>
+      </>
     );
   }
 
   return (
-    <main className="shell article">
+    <>
+      <AppHeader mode="reader" />
+      <main className="shell article">
       <div className="top">
         <button type="button" className="quiet" onClick={() => router.push("/")}>
           Back
@@ -126,7 +156,8 @@ function Reader() {
         </section>
       ))}
       <p className="source">Text from Wikipedia.</p>
-    </main>
+      </main>
+    </>
   );
 }
 

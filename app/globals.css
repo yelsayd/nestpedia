@@ -31,6 +31,25 @@ a { color: var(--accent); }
   padding: 28px 0 64px;
 }
 
+.site-header {
+  background: #1c2430;
+  color: #fffdf9;
+}
+
+.parent-header {
+  background: #1f6f6a;
+}
+
+.site-header-inner {
+  width: min(720px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 22px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
 .top {
   display: flex;
   justify-content: space-between;
@@ -40,9 +59,37 @@ a { color: var(--accent); }
 }
 
 .brand {
-  font-size: 1.6rem;
+  font-size: 2rem;
   letter-spacing: 0.01em;
   margin: 0;
+}
+
+.mode-label {
+  margin: 4px 0 0;
+  font-size: 1.15rem;
+  letter-spacing: 0.04em;
+}
+
+.parent-entry,
+.reader-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  border-radius: 999px;
+}
+
+.parent-entry {
+  color: #d5dde6;
+  font-size: 0.95rem;
+  padding: 6px 8px;
+}
+
+.reader-return {
+  background: #fffdf9;
+  color: #1f6f6a;
+  font-size: 1.15rem;
+  padding: 12px 18px;
 }
 
 .quiet {
@@ -79,6 +126,12 @@ a { color: var(--accent); }
   padding: 14px 16px;
   margin-bottom: 8px;
   cursor: pointer;
+}
+
+.results button.active {
+  background: #e7f3f1;
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
 }
 
 .spinner-wrap {
@@ -145,14 +198,44 @@ a { color: var(--accent); }
 
 .switch {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: flex-start;
-  margin: 12px 0;
+  margin: 14px 0;
 }
 
 .switch small {
   display: block;
   color: var(--muted);
+  margin-top: 2px;
+}
+
+.slider {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 26px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: #cfc6b8;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.slider.on {
+  background: var(--accent);
+}
+
+.slider-knob {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 0.15s ease;
+}
+
+.slider.on .slider-knob {
+  transform: translateX(20px);
 }
 
 textarea, .pin {

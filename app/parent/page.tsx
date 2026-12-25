@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AppHeader } from "../AppHeader";
 
 type Starter = { id: string; label: string; rule: string };
 type ParentState = {
@@ -34,13 +34,18 @@ export default function ParentPage() {
   const [saved, setSaved] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [keyNote, setKeyNote] = useState("");
+  const saveTimer = useRef<number | null>(null);
+  const latest = useRef<ParentState | null>(null);
 
   async function refreshStatus() {
     const response = await fetch("/api/parent/status");
     const body = (await response.json()) as { pinSet: boolean; unlocked: boolean };
     setPinSet(body.pinSet);
     setUnlocked(body.unlocked);
-    if (body.unlocked) await loadState();
+    if (body.unlocked) {
+      await fetch("/api/parent/resume", { method: "POST" });
+      await loadState();
+    }
   }
 
   async function loadState() {
@@ -49,11 +54,25 @@ export default function ParentPage() {
       setUnlocked(false);
       return;
     }
-    setState((await response.json()) as ParentState);
+    const next = (await response.json()) as ParentState;
+    latest.current = next;
+    setState(next);
   }
 
   useEffect(() => {
     refreshStatus().catch(() => setError("The parent page could not load."));
+    const resume = () => {
+      void fetch("/api/parent/resume", { method: "POST" });
+    };
+    resume();
+    const leave = () => {
+      navigator.sendBeacon("/api/parent/leave");
+    };
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
   }, []);
 
   async function submitPin(mode: "setup" | "unlock") {
@@ -74,20 +93,39 @@ export default function ParentPage() {
     await loadState();
   }
 
-  async function save() {
-    if (!state) return;
+  async function persistRules(next: ParentState) {
     setSaved("");
+    setError("");
     const response = await fetch("/api/parent/rules", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ switches: state.switches, custom: state.custom }),
+      body: JSON.stringify({ switches: next.switches, custom: next.custom }),
     });
-    if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { version?: number; rulesActive?: boolean } | null;
+    if (!response.ok || !body) {
       setError("The rules were not saved.");
       return;
     }
-    setSaved("Saved. The next article open uses these rules.");
-    await loadState();
+    setState((current) => {
+      if (!current) return current;
+      const updated = { ...current, version: body.version ?? current.version, rulesActive: body.rulesActive ?? current.rulesActive };
+      latest.current = updated;
+      return updated;
+    });
+    setSaved("Rules saved.");
+  }
+
+  function queueSave(next: ParentState, immediate: boolean) {
+    latest.current = next;
+    setState(next);
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    if (immediate) {
+      void persistRules(next);
+      return;
+    }
+    saveTimer.current = window.setTimeout(() => {
+      if (latest.current) void persistRules(latest.current);
+    }, 500);
   }
 
   async function saveKey() {
@@ -128,18 +166,20 @@ export default function ParentPage() {
   }
 
   return (
-    <main className="shell">
-      <div className="top">
-        <h1 className="brand">Parent</h1>
-        <Link className="quiet" href="/">
-          Reader
-        </Link>
-      </div>
+    <>
+      <AppHeader mode="parent" />
+      <main className="shell">
 
       {pinSet === null ? <p className="note">Loading</p> : null}
 
       {pinSet !== null && !unlocked ? (
-        <section className="panel">
+        <form
+          className="panel"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitPin(pinSet ? "unlock" : "setup");
+          }}
+        >
           <h2>{pinSet ? "Enter the PIN" : "Choose a parent PIN"}</h2>
           <p className="note">The switches, custom rules, and reading log stay behind this PIN.</p>
           <input
@@ -148,14 +188,15 @@ export default function ParentPage() {
             value={pin}
             onChange={(event) => setPin(event.target.value)}
             autoComplete="off"
+            autoFocus
           />
           <div className="actions">
-            <button type="button" className="primary" onClick={() => submitPin(pinSet ? "unlock" : "setup")}>
+            <button type="submit" className="primary">
               {pinSet ? "Unlock" : "Save PIN"}
             </button>
           </div>
           {error ? <p className="error">{error}</p> : null}
-        </section>
+        </form>
       ) : null}
 
       {unlocked && state ? (
@@ -166,76 +207,85 @@ export default function ParentPage() {
               The article check uses this key on the server. The child never sees it, and this page does not show the
               saved key again. A key saved here is used before GEMINI_API_KEY in the environment.
             </p>
-            {state.geminiConfigured ? (
-              <p className="note">
-                {state.geminiSource === "parent"
-                  ? `A key is saved, ending in ${state.geminiHint}.`
-                  : "A key is set in the environment."}
-              </p>
+            {state.geminiSource === "parent" ? (
+              <>
+                <p className="note">A key is saved, ending in {state.geminiHint}.</p>
+                <div className="actions">
+                  <button type="button" className="quiet" onClick={clearKey}>
+                    Remove saved key
+                  </button>
+                </div>
+              </>
             ) : (
-              <p className="note">
-                No key is set. Search still works. An article stays on the loading screen and then returns, because
-                unchecked Wikipedia text is not shown.
-              </p>
+              <>
+                <p className="note">
+                  {state.geminiSource === "environment"
+                    ? "A key is set in the environment. You can save a different key here."
+                    : "No key is set. Search still works. An article stays on the loading screen and then returns, because unchecked Wikipedia text is not shown."}
+                </p>
+                <input
+                  className="pin"
+                  type="password"
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <div className="actions">
+                  <button type="button" className="primary" onClick={saveKey}>
+                    Save key
+                  </button>
+                </div>
+              </>
             )}
-            <input
-              className="pin"
-              type="password"
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <div className="actions">
-              <button type="button" className="primary" onClick={saveKey}>
-                Save key
-              </button>
-              {state.geminiSource === "parent" ? (
-                <button type="button" className="quiet" onClick={clearKey}>
-                  Remove saved key
-                </button>
-              ) : null}
-            </div>
             {keyNote ? <p className="note">{keyNote}</p> : null}
           </section>
 
           <section className="panel">
             <h2>Rules</h2>
             <p className="note">
-              These switches start off. They are a suggestion, not a saved family decision, until you turn them on and
-              save. At least one switch or a custom rule must be on before an article can open. The check does not
-              receive a child&apos;s age. Rules version {state.version}.
+              Each switch starts off. On means that topic is blocked. Off means that topic is allowed. A change saves
+              itself. At least one switch or a custom rule must be on before an article can open. The check does not
+              receive a child&apos;s age.
             </p>
-            {state.starter.map((item) => (
-              <label className="switch" key={item.id}>
-                <input
-                  type="checkbox"
-                  checked={state.switches[item.id] === true}
-                  onChange={(event) =>
-                    setState({
-                      ...state,
-                      switches: { ...state.switches, [item.id]: event.target.checked },
-                    })
-                  }
-                />
-                <span>
-                  {item.label}
-                  <small>{item.rule}</small>
-                </span>
-              </label>
-            ))}
+            {state.starter.map((item) => {
+              const on = state.switches[item.id] === true;
+              return (
+                <div className="switch" key={item.id}>
+                  <button
+                    type="button"
+                    className={on ? "slider on" : "slider"}
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={`${item.label}. ${on ? "On, blocked" : "Off, allowed"}`}
+                    onClick={() =>
+                      queueSave(
+                        {
+                          ...state,
+                          switches: { ...state.switches, [item.id]: !on },
+                        },
+                        true,
+                      )
+                    }
+                  >
+                    <span className="slider-knob" />
+                  </button>
+                  <span>
+                    {item.label}
+                    <small>{on ? "On: blocked." : "Off: allowed."} {item.rule}</small>
+                  </span>
+                </div>
+              );
+            })}
             <label>
               Custom rules
               <textarea
                 rows={5}
                 value={state.custom}
-                onChange={(event) => setState({ ...state, custom: event.target.value })}
+                onChange={(event) => queueSave({ ...state, custom: event.target.value }, false)}
               />
             </label>
             <div className="actions">
-              <button type="button" className="primary" onClick={save}>
-                Save rules
-              </button>
               <button type="button" className="quiet" onClick={lock}>
                 Lock
               </button>
@@ -282,7 +332,8 @@ export default function ParentPage() {
           </section>
         </>
       ) : null}
-    </main>
+      </main>
+    </>
   );
 }
 

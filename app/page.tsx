@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AppHeader } from "./AppHeader";
 import { useEffect, useRef, useState } from "react";
 
 type Hit = { title: string; key: string };
@@ -11,7 +11,30 @@ export default function HomePage() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [searching, setSearching] = useState(false);
+  const [active, setActive] = useState(0);
+  const [notice, setNotice] = useState("");
   const abortRef = useRef<AbortController | null>(null);
+  const restored = useRef(false);
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem("nestpedia_query") ?? "";
+    const savedNotice = sessionStorage.getItem("nestpedia_notice") ?? "";
+    if (saved) setQuery(saved);
+    if (savedNotice) {
+      setNotice(savedNotice);
+      sessionStorage.removeItem("nestpedia_notice");
+    }
+    restored.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!restored.current) return;
+    sessionStorage.setItem("nestpedia_query", query);
+  }, [query]);
+
+  useEffect(() => {
+    setActive(0);
+  }, [hits]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -41,38 +64,57 @@ export default function HomePage() {
   }, [query]);
 
   return (
-    <main className="shell">
-      <div className="top">
-        <h1 className="brand">Nestpedia</h1>
-        <Link className="quiet" href="/parent">
-          Parent
-        </Link>
-      </div>
+    <>
+      <AppHeader mode="reader" />
+      <main className="shell">
       <label>
         <span className="quiet">Search</span>
         <input
           className="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setNotice("");
+            setQuery(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && hits.length) {
+              event.preventDefault();
+              setActive((current) => (current + 1) % hits.length);
+            } else if (event.key === "ArrowUp" && hits.length) {
+              event.preventDefault();
+              setActive((current) => (current - 1 + hits.length) % hits.length);
+            } else if (event.key === "Enter" && hits[active]) {
+              event.preventDefault();
+              router.push(`/read?title=${encodeURIComponent(hits[active].key)}`);
+            }
+          }}
           autoComplete="off"
           autoFocus
         />
       </label>
+      {notice ? <p className="note">{notice}</p> : null}
       {searching ? (
         <div className="spinner-wrap" style={{ minHeight: 120 }}>
           <div className="spinner" aria-label="Loading" />
         </div>
       ) : (
         <ul className="results">
-          {hits.map((hit) => (
+          {hits.map((hit, index) => (
             <li key={hit.key}>
-              <button type="button" onClick={() => router.push(`/read?title=${encodeURIComponent(hit.key)}`)}>
+              <button
+                type="button"
+                className={index === active ? "active" : undefined}
+                aria-current={index === active ? "true" : undefined}
+                onMouseEnter={() => setActive(index)}
+                onClick={() => router.push(`/read?title=${encodeURIComponent(hit.key)}`)}
+              >
                 {hit.title}
               </button>
             </li>
           ))}
         </ul>
       )}
-    </main>
+      </main>
+    </>
   );
 }

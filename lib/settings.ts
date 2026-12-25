@@ -95,10 +95,27 @@ export async function createSession(): Promise<string> {
 export async function sessionValid(token: string | undefined): Promise<boolean> {
   if (!token) return false;
   const rows = await sql<{ token_hash: string }>(
-    "select token_hash from parent_sessions where token_hash = $1 and expires_at > now()",
+    `select token_hash from parent_sessions
+     where token_hash = $1
+       and expires_at > now()
+       and (left_at is null or left_at > now() - interval '3 minutes')`,
     [hashToken(token)],
   );
   return rows.length > 0;
+}
+
+export async function markParentLeft(token: string | undefined): Promise<void> {
+  if (!token) return;
+  await sql(
+    "update parent_sessions set left_at = coalesce(left_at, now()) where token_hash = $1 and expires_at > now()",
+    [hashToken(token)],
+  );
+}
+
+export async function markParentReturned(token: string | undefined): Promise<boolean> {
+  if (!(await sessionValid(token))) return false;
+  await sql("update parent_sessions set left_at = null where token_hash = $1", [hashToken(token!)]);
+  return true;
 }
 
 export async function dropSession(token: string | undefined): Promise<void> {
