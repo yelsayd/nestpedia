@@ -83,6 +83,14 @@ function ArticleImage({ image, beside = false }: { image: ShownImage; beside?: b
   );
 }
 
+function leaveFailedOpen(router: { replace: (href: string) => void }) {
+  const previous = takePrevious();
+  if (previous === "/" || previous.startsWith("/?")) {
+    sessionStorage.setItem("nestpedia_notice", "That article did not open.");
+  }
+  router.replace(previous || "/");
+}
+
 function Reader() {
   const router = useRouter();
   const params = useSearchParams();
@@ -99,12 +107,21 @@ function Reader() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     setArticle(null);
+    setNotice("");
     started.current = Date.now();
+    if (!title) {
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
+    }
     fetch("/api/open", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title }),
+      signal: controller.signal,
     })
       .then((response) => response.json())
       .then((body: Article & { status?: string }) => {
@@ -126,17 +143,15 @@ function Reader() {
           setNotice("This article cannot open until a parent saves the Gemini key.");
           return;
         }
-        sessionStorage.setItem("nestpedia_notice", "That article did not open.");
-        router.replace("/");
+        leaveFailedOpen(router);
       })
-      .catch(() => {
-        if (!cancelled) {
-          sessionStorage.setItem("nestpedia_notice", "That article did not open.");
-          router.replace("/");
-        }
+      .catch((error: unknown) => {
+        if (cancelled || (error instanceof DOMException && error.name === "AbortError")) return;
+        leaveFailedOpen(router);
       });
     return () => {
       cancelled = true;
+      controller.abort();
       const current = articleRef.current;
       if (!current) return;
       const seconds = Math.round((Date.now() - started.current) / 1000);
@@ -215,8 +230,8 @@ function Reader() {
               <>
                 <h3>Classification</h3>
                 <dl>
-                  {article.summary.rows.map((row) => (
-                    <div className="summary-row" key={row.label}>
+                  {article.summary.rows.map((row, index) => (
+                    <div className="summary-row" key={`${index}:${row.label}`}>
                       <dt>{row.label}</dt>
                       <dd>
                         <Parts parts={row.parts} onOpen={openTitle} />

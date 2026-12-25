@@ -118,9 +118,10 @@ function collectParts(node: Node, parts: Part[]): void {
   if (DROP.has(tag)) return;
   const classes = element.getAttribute("class") ?? "";
   if (/\b(navbox|infobox|metadata|mw-editsection|reference|noprint|hatnote)\b/.test(classes)) return;
+  if (isErrorMarkup(classes)) return;
   if (tag === "a") {
     const title = wikiTitle(element.getAttribute("href") ?? "");
-    const text = element.text.replace(/\s+/g, " ").trim();
+    const text = plainText(element);
     if (!text) return;
     if (title) parts.push({ text, title });
     else parts.push({ text });
@@ -155,6 +156,7 @@ function blocksFrom(root: HTMLElement): Block[] {
       const classes = node.getAttribute("class") ?? "";
       if (/\b(navbox|metadata|mw-editsection|reference|noprint)\b/.test(classes)) continue;
       if (/\binfobox\b/.test(classes)) continue;
+      if (isErrorMarkup(classes)) continue;
       if (DROP.has(tag) || tag === "h2") continue;
       if (tag === "figure") {
         const image = imageFromFigure(node);
@@ -165,7 +167,7 @@ function blocksFrom(root: HTMLElement): Block[] {
         const parts = cleanParts(collectFrom(node));
         if (parts.length) blocks.push({ type: "p", parts });
       } else if (tag === "h3" || tag === "h4") {
-        const text = node.text.replace(/\s+/g, " ").trim();
+        const text = plainText(node);
         if (text) blocks.push({ type: "h3", text });
       } else if (tag === "ul" || tag === "ol") {
         const items = node.childNodes
@@ -204,6 +206,7 @@ function sectionText(title: string, blocks: Block[]): string {
 
 export function splitArticle(html: string, articleTitle: string): ArticleSection[] {
   const root = parse(html);
+  dropNonArticleNodes(root);
   const content = root.querySelector(".mw-parser-output") ?? root.querySelector("body") ?? root;
   const sections = content.childNodes
     .map((node) => node as HTMLElement)
@@ -212,7 +215,7 @@ export function splitArticle(html: string, articleTitle: string): ArticleSection
   for (const section of sections) {
     const sectionId = section.getAttribute("data-mw-section-id") ?? String(result.length);
     const heading = section.querySelector("h2");
-    const title = heading ? heading.text.replace(/\s+/g, " ").trim() : displayTitle(articleTitle);
+    const title = heading ? plainText(heading) : displayTitle(articleTitle);
     if (heading && SKIP_TITLES.has(title.toLowerCase())) continue;
     const blocks = blocksFrom(section);
     if (blocks.length === 0 && heading) continue;
@@ -316,8 +319,10 @@ function extractSummary(root: HTMLElement, articleTitle: string): ArticleSummary
       const label = plainText(cells[0]).replace(/:$/, "");
       const parts = cleanParts(collectFrom(cells[1]));
       if (label && parts.length) summaryRows.push({ label, parts });
-    } else if (text) {
-      summaryRows.push({ label: text, parts: [] });
+    } else {
+      const names = listItemNames(row);
+      const label = names || text;
+      if (label) summaryRows.push({ label, parts: [] });
     }
   }
   if (!summaryRows.length && !image) return null;
@@ -373,7 +378,31 @@ function wikimediaSrc(value: string): string | null {
 
 function plainText(node: HTMLElement | null): string {
   if (!node) return "";
-  return node.text.replace(/\s+/g, " ").trim();
+  return cleanParts(collectFrom(node))
+    .map((part) => part.text)
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isErrorMarkup(classes: string): boolean {
+  return /\b(error|scribunto-error)\b/.test(classes) || /\bmw-scribunto-error/.test(classes);
+}
+
+function dropNonArticleNodes(root: HTMLElement): void {
+  for (const node of [...root.querySelectorAll("style, script, link, meta")]) node.remove();
+  for (const node of [...root.querySelectorAll("[class]")]) {
+    if (isErrorMarkup(node.getAttribute("class") ?? "")) node.remove();
+  }
+}
+
+function listItemNames(row: HTMLElement): string {
+  const items = row
+    .querySelectorAll("li")
+    .filter((item) => !item.querySelector("li"))
+    .map((item) => plainText(item))
+    .filter(Boolean);
+  return items.join(" ");
 }
 
 function positiveInt(value: string | undefined): number | null {

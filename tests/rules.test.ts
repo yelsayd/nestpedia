@@ -108,6 +108,51 @@ test("an infobox becomes a summary with classification rows", () => {
   assert.match(core?.text ?? "", /Kingdom: Animalia/);
 });
 
+test("Lua error markup is left out of the article text", () => {
+  const html = `<div class="mw-parser-output">
+    <section data-mw-section-id="0">
+      <p><strong class="error"><span class="scribunto-error">Lua error in Module:Sidebar at line 324: frame:extensionTag: invalid type table for arg 'src'.</span></strong>Alpha is the first letter of the Greek alphabet.</p>
+    </section>
+  </div>`;
+  const core = splitArticle(html, "Alpha")[0];
+  assert.equal(core?.text.includes("Lua error"), false);
+  assert.match(core?.text ?? "", /Alpha is the first letter of the Greek alphabet/);
+});
+
+test("infobox style blocks do not leak into summary rows", () => {
+  const html = `<div class="mw-parser-output">
+    <section data-mw-section-id="0">
+      <table class="infobox biota">
+        <tr><th>Watermelon</th></tr>
+        <tr><th>Scientific classification</th></tr>
+        <tr><td>Kingdom:</td><td>Plantae</td></tr>
+        <tr><td>Clade:</td><td>Tracheophytes</td></tr>
+        <tr><td>Clade:</td><td>Angiosperms</td></tr>
+        <tr><th colspan="2">Synonyms</th></tr>
+        <tr><td colspan="2">
+          <div>List</div>
+          <ul><li>
+            <style>.mw-parser-output .plainlist ol,.mw-parser-output .plainlist ul{line-height:inherit;list-style:none;margin:0;padding:0}</style>
+            <div class="plainlist"><ul>
+              <li>Citrullus vulgaris</li>
+              <li>Momordica lanata</li>
+            </ul></div>
+          </li></ul>
+        </td></tr>
+      </table>
+      <p>Lead text.</p>
+    </section>
+  </div>`;
+  const core = splitArticle(html, "Watermelon")[0];
+  const labels = core?.summary?.rows.map((row) => row.label) ?? [];
+  assert.deepEqual(labels.slice(0, 3), ["Kingdom", "Clade", "Clade"]);
+  const summary = (core?.summary?.rows ?? []).map((row) => `${row.label} ${row.parts.map((part) => part.text).join("")}`).join("\n");
+  assert.equal(summary.includes(".mw-parser-output"), false);
+  assert.equal(summary.includes("plainlist"), false);
+  assert.match(summary, /Citrullus vulgaris/);
+  assert.match(summary, /Momordica lanata/);
+});
+
 test("images need a caption or alt text", () => {
   const html = `<div class="mw-parser-output">
     <section data-mw-section-id="0">
