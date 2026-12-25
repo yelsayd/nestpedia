@@ -13,7 +13,7 @@ export async function GET() {
   const gemini = await geminiStatus();
   const [searches, displays, reading, blocks] = await Promise.all([
     sql("select query, titles, created_at from search_log order by id desc limit 40"),
-    sql("select title, wiki, revision_id, opened_at from display_log order by id desc limit 40"),
+    sql("select title, wiki, revision_id, article_url, opened_at from display_log order by id desc limit 40"),
     sql("select wiki, title, seconds, updated_at from reading_time order by seconds desc limit 40"),
     sql("select title, wiki, revision_id, rules_version, reason, created_at from block_log order by id desc limit 40"),
   ]);

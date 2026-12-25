@@ -9,6 +9,7 @@ const cache = globalThis as unknown as {
   dbLocal?: Promise<PGlite>;
   dbLocalMigrated?: Promise<void>;
   dbPostgresMigrated?: Promise<void>;
+  dbMigrationStamp?: string;
 };
 
 export async function sql<T = Record<string, unknown>>(
@@ -33,6 +34,11 @@ export async function sql<T = Record<string, unknown>>(
   const db = await cache.dbLocal;
   // Next.js keeps this connection across reloads. Apply pending migrations
   // on the already-open database, not only when the file is first created.
+  const stamp = (await migrationFiles()).join(",");
+  if (cache.dbMigrationStamp !== stamp) {
+    cache.dbLocalMigrated = undefined;
+    cache.dbMigrationStamp = stamp;
+  }
   cache.dbLocalMigrated ??= migrateLocal(db).catch((error: unknown) => {
     cache.dbLocalMigrated = undefined;
     throw error;

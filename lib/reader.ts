@@ -182,11 +182,18 @@ async function storeChecked(
   );
 }
 
+export function revisionUrl(wiki: string, title: string, revisionId: number): string {
+  const host = wiki === "simple" ? "simple.wikipedia.org" : "en.wikipedia.org";
+  const page = encodeURIComponent(title.trim().replace(/ /g, "_"));
+  return `https://${host}/w/index.php?title=${page}&oldid=${revisionId}`;
+}
+
 async function recordDisplay(title: string, wiki: string, revisionId: number): Promise<void> {
-  await sql("insert into display_log (title, wiki, revision_id) values ($1, $2, $3)", [
+  await sql("insert into display_log (title, wiki, revision_id, article_url) values ($1, $2, $3, $4)", [
     displayTitle(title),
     wiki,
     revisionId,
+    revisionUrl(wiki, title, revisionId),
   ]);
 }
 

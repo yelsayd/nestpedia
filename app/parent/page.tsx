@@ -14,7 +14,7 @@ type ParentState = {
   geminiHint: string;
   starter: Starter[];
   searches: Array<{ query: string; titles: string[] | string; created_at: string }>;
-  displays: Array<{ title: string; wiki: string; revision_id: number; opened_at: string }>;
+  displays: Array<{ title: string; wiki: string; revision_id: number; article_url: string | null; opened_at: string }>;
   reading: Array<{ wiki: string; title: string; seconds: number }>;
   blocks: Array<{ title: string; wiki: string; revision_id: number; reason: string; created_at: string }>;
 };
@@ -311,9 +311,9 @@ export default function ParentPage() {
               rows={state.displays.map((row) => [
                 when(row.opened_at),
                 row.title,
-                `${row.wiki} · revision ${row.revision_id}`,
+                row.article_url ? { href: row.article_url, text: row.article_url } : `${row.wiki} · revision ${row.revision_id}`,
               ])}
-              headings={["Time", "Title", "Edition"]}
+              headings={["Time", "Title", "Revision"]}
             />
             <h3>Reading time</h3>
             <LogTable
@@ -343,7 +343,9 @@ function titleList(value: string[] | string): string {
   }
 }
 
-function LogTable({ headings, rows }: { headings: string[]; rows: string[][] }) {
+type LogCell = string | { href: string; text: string };
+
+function LogTable({ headings, rows }: { headings: string[]; rows: LogCell[][] }) {
   if (rows.length === 0) return <p className="note">None yet.</p>;
   return (
     <table>
@@ -358,7 +360,15 @@ function LogTable({ headings, rows }: { headings: string[]; rows: string[][] }) 
         {rows.map((row, index) => (
           <tr key={index}>
             {row.map((cell, cellIndex) => (
-              <td key={cellIndex}>{cell}</td>
+              <td key={cellIndex}>
+                {typeof cell === "string" ? (
+                  cell
+                ) : (
+                  <a href={cell.href} target="_blank" rel="noreferrer">
+                    {cell.text}
+                  </a>
+                )}
+              </td>
             ))}
           </tr>
         ))}
