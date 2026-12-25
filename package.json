@@ -1,5 +1,5 @@
 {
-  "name": "knowpedia",
+  "name": "nestpedia",
   "private": true,
   "scripts": {
     "dev": "next dev --port 3000",

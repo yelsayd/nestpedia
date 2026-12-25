@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { geminiConfigured } from "@/lib/gemini";
+
 import { parentUnlocked } from "@/lib/parent-auth";
 import { rulesAreActive } from "@/lib/rules";
 import { loadRules, pinIsSet } from "@/lib/settings";
@@ -12,6 +13,6 @@ export async function GET() {
     pinSet: await pinIsSet(),
     unlocked: await parentUnlocked(),
     rulesActive: rulesAreActive(rules),
-    geminiConfigured: geminiConfigured(),
+    geminiConfigured: await geminiConfigured(),
   });
 }

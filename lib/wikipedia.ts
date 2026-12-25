@@ -30,7 +30,7 @@ let lastStart = 0;
 function userAgent(): string {
   return (
     process.env.WIKIMEDIA_USER_AGENT?.trim() ||
-    "KnowpediaReader/0.1 (local family reader; contact yelsayed@pm.me)"
+    "NestpediaReader/0.1 (local family reader; contact yelsayed@pm.me)"
   );
 }
 

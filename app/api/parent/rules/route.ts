@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
-import { geminiConfigured } from "@/lib/gemini";
+import { geminiStatus } from "@/lib/gemini";
 import { parentUnlocked } from "@/lib/parent-auth";
 import { STARTER_SWITCHES, rulesAreActive } from "@/lib/rules";
 import { loadRules, saveRules } from "@/lib/settings";
@@ -10,6 +10,7 @@ export const runtime = "nodejs";
 export async function GET() {
   if (!(await parentUnlocked())) return NextResponse.json({ error: "locked" }, { status: 401 });
   const rules = await loadRules();
+  const gemini = await geminiStatus();
   const [searches, displays, reading, blocks] = await Promise.all([
     sql("select query, titles, created_at from search_log order by id desc limit 40"),
     sql("select title, wiki, revision_id, opened_at from display_log order by id desc limit 40"),
@@ -21,7 +22,9 @@ export async function GET() {
     custom: rules.custom,
     version: rules.version,
     rulesActive: rulesAreActive(rules),
-    geminiConfigured: geminiConfigured(),
+    geminiConfigured: gemini.configured,
+    geminiSource: gemini.source,
+    geminiHint: gemini.hint,
     starter: STARTER_SWITCHES.map((item) => ({ id: item.id, label: item.label, rule: item.rule })),
     searches,
     displays,

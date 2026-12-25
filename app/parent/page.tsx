@@ -10,6 +10,8 @@ type ParentState = {
   version: number;
   rulesActive: boolean;
   geminiConfigured: boolean;
+  geminiSource: "parent" | "environment" | "none";
+  geminiHint: string;
   starter: Starter[];
   searches: Array<{ query: string; titles: string[] | string; created_at: string }>;
   displays: Array<{ title: string; wiki: string; revision_id: number; opened_at: string }>;
@@ -30,6 +32,8 @@ export default function ParentPage() {
   const [error, setError] = useState("");
   const [state, setState] = useState<ParentState | null>(null);
   const [saved, setSaved] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [keyNote, setKeyNote] = useState("");
 
   async function refreshStatus() {
     const response = await fetch("/api/parent/status");
@@ -86,6 +90,32 @@ export default function ParentPage() {
     await loadState();
   }
 
+  async function saveKey() {
+    setKeyNote("");
+    setError("");
+    const response = await fetch("/api/parent/key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: apiKey }),
+    });
+    const body = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setError(body.error || "The key was not saved.");
+      return;
+    }
+    setApiKey("");
+    setKeyNote("Key saved.");
+    await loadState();
+  }
+
+  async function clearKey() {
+    setKeyNote("");
+    await fetch("/api/parent/key", { method: "DELETE" });
+    setApiKey("");
+    setKeyNote("Saved key removed.");
+    await loadState();
+  }
+
   async function clearLog() {
     await fetch("/api/parent/rules", { method: "DELETE" });
     await loadState();
@@ -130,15 +160,44 @@ export default function ParentPage() {
 
       {unlocked && state ? (
         <>
-          {!state.geminiConfigured ? (
-            <section className="panel">
-              <h2>Gemini key needed</h2>
+          <section className="panel">
+            <h2>Gemini API key</h2>
+            <p className="note">
+              The article check uses this key on the server. The child never sees it, and this page does not show the
+              saved key again. A key saved here is used before GEMINI_API_KEY in the environment.
+            </p>
+            {state.geminiConfigured ? (
               <p className="note">
-                Article checks read GEMINI_API_KEY on the server. Until that key is set, the reader can search, and an
-                article stays on the loading screen and then returns, because unchecked Wikipedia text is not shown.
+                {state.geminiSource === "parent"
+                  ? `A key is saved, ending in ${state.geminiHint}.`
+                  : "A key is set in the environment."}
               </p>
-            </section>
-          ) : null}
+            ) : (
+              <p className="note">
+                No key is set. Search still works. An article stays on the loading screen and then returns, because
+                unchecked Wikipedia text is not shown.
+              </p>
+            )}
+            <input
+              className="pin"
+              type="password"
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <div className="actions">
+              <button type="button" className="primary" onClick={saveKey}>
+                Save key
+              </button>
+              {state.geminiSource === "parent" ? (
+                <button type="button" className="quiet" onClick={clearKey}>
+                  Remove saved key
+                </button>
+              ) : null}
+            </div>
+            {keyNote ? <p className="note">{keyNote}</p> : null}
+          </section>
 
           <section className="panel">
             <h2>Rules</h2>

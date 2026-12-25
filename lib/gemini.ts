@@ -1,11 +1,38 @@
 import { MODEL_ID, type Judgment, type Rules, activeRules } from "./rules";
+import { loadStoredGeminiKey } from "./settings";
 
-export function geminiKey(): string {
+export function environmentGeminiKey(): string {
   return process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim() || "";
 }
 
-export function geminiConfigured(): boolean {
-  return geminiKey() !== "";
+export async function geminiKey(): Promise<string> {
+  const stored = await loadStoredGeminiKey();
+  if (stored) return stored;
+  return environmentGeminiKey();
+}
+
+export async function geminiStatus(): Promise<{
+  configured: boolean;
+  source: "parent" | "environment" | "none";
+  hint: string;
+}> {
+  const stored = await loadStoredGeminiKey();
+  if (stored) {
+    return { configured: true, source: "parent", hint: stored.slice(-4) };
+  }
+  if (environmentGeminiKey()) {
+    return { configured: true, source: "environment", hint: "" };
+  }
+  return { configured: false, source: "none", hint: "" };
+}
+
+export async function geminiConfigured(): Promise<boolean> {
+  return (await geminiStatus()).configured;
+}
+
+export function validGeminiKey(key: string): boolean {
+  const trimmed = key.trim();
+  return trimmed.length >= 20 && trimmed.length <= 200 && !/\s/.test(trimmed);
 }
 
 export async function judgeArticle(input: {
@@ -15,7 +42,7 @@ export async function judgeArticle(input: {
   revisionId: number;
   sections: Array<{ id: string; title: string; text: string }>;
 }): Promise<Judgment> {
-  const key = geminiKey();
+  const key = await geminiKey();
   if (!key) throw new Error("missing_key");
 
   const payload = {

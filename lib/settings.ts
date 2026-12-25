@@ -106,4 +106,19 @@ export async function dropSession(token: string | undefined): Promise<void> {
   await sql("delete from parent_sessions where token_hash = $1", [hashToken(token)]);
 }
 
-export const PARENT_COOKIE = "knowpedia_parent";
+export async function loadStoredGeminiKey(): Promise<string> {
+  const rows = await sql<{ gemini_api_key: string | null }>(
+    "select gemini_api_key from settings where id = 1",
+  );
+  return rows[0]?.gemini_api_key?.trim() ?? "";
+}
+
+export async function saveStoredGeminiKey(key: string): Promise<void> {
+  await sql("update settings set gemini_api_key = $1, updated_at = now() where id = 1", [key]);
+}
+
+export async function clearStoredGeminiKey(): Promise<void> {
+  await sql("update settings set gemini_api_key = null, updated_at = now() where id = 1");
+}
+
+export const PARENT_COOKIE = "nestpedia_parent";

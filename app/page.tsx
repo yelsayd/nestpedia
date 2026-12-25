@@ -43,7 +43,7 @@ export default function HomePage() {
   return (
     <main className="shell">
       <div className="top">
-        <h1 className="brand">Knowpedia</h1>
+        <h1 className="brand">Nestpedia</h1>
         <Link className="quiet" href="/parent">
           Parent
         </Link>

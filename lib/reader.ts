@@ -84,7 +84,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
     };
   }
 
-  if (!geminiConfigured()) return { status: "needs_key" };
+  if (!(await geminiConfigured())) return { status: "needs_key" };
 
   const page = await fetchPage(requested);
   if (!page) return { status: "unavailable" };
