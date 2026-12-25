@@ -5,7 +5,9 @@ import {
   shownSections,
   splitArticle,
   type ArticleSection,
+  type ArticleSummary,
   type Block,
+  type Part,
 } from "./article";
 import { sql } from "./db";
 import { geminiConfigured, judgeArticle } from "./gemini";
@@ -31,8 +33,20 @@ export type DisplaySection = {
   blocks: DisplayBlock[];
 };
 
+export type DisplaySummary = {
+  title: string;
+  caption: string;
+  image: ShownImage | null;
+  rows: Array<{ label: string; parts: Part[] }>;
+};
+
+type DisplayArticle = {
+  sections: DisplaySection[];
+  summary: DisplaySummary | null;
+};
+
 export type OpenResult =
-  | { status: "ready"; title: string; wiki: string; revisionId: number; sections: DisplaySection[] }
+  | { status: "ready"; title: string; wiki: string; revisionId: number; sections: DisplaySection[]; summary: DisplaySummary | null }
   | { status: "unavailable" }
   | { status: "needs_key" };
 
@@ -41,13 +55,14 @@ type CacheRow = {
   resolved_title: string;
   revision_id: string | number;
   blocked: boolean;
-  display_json: DisplaySection[] | string;
+  display_json: DisplayArticle | DisplaySection[] | string;
   checked_at: string | Date;
 };
 
-function parseDisplay(value: CacheRow["display_json"]): DisplaySection[] {
-  if (typeof value === "string") return JSON.parse(value) as DisplaySection[];
-  return value;
+function parseDisplay(value: CacheRow["display_json"]): DisplayArticle {
+  const parsed = typeof value === "string" ? (JSON.parse(value) as DisplayArticle | DisplaySection[]) : value;
+  if (Array.isArray(parsed)) return { sections: parsed, summary: null };
+  return { sections: parsed.sections ?? [], summary: parsed.summary ?? null };
 }
 
 export async function blockedTitles(titles: string[], rules: Rules): Promise<Set<string>> {
@@ -82,14 +97,15 @@ export async function openArticle(title: string): Promise<OpenResult> {
   const hit = cached[0];
   if (hit && Date.now() - new Date(hit.checked_at).getTime() < CACHE_MS) {
     if (hit.blocked) return { status: "unavailable" };
-    const sections = parseDisplay(hit.display_json);
+    const display = parseDisplay(hit.display_json);
     await recordDisplay(hit.resolved_title, hit.wiki, Number(hit.revision_id));
     return {
       status: "ready",
       title: displayTitle(hit.resolved_title),
       wiki: hit.wiki,
       revisionId: Number(hit.revision_id),
-      sections,
+      sections: display.sections,
+      summary: display.summary,
     };
   }
 
@@ -102,7 +118,7 @@ export async function openArticle(title: string): Promise<OpenResult> {
   const sections = splitArticle(page.html, page.key);
   const images = sectionImages(sections);
   if (!checkRequired) {
-    const display = await displaySections(sections, sections.map((section) => section.id), images.map((image) => image.id), page.wiki);
+    const display = await displayArticle(sections, sections.map((section) => section.id), images.map((image) => image.id), page.wiki);
     await storeChecked(rules, page, false, display, { mode: "unchecked" });
     await recordDisplay(page.key, page.wiki, page.revisionId);
     return {
@@ -110,7 +126,8 @@ export async function openArticle(title: string): Promise<OpenResult> {
       title: page.title,
       wiki: page.wiki,
       revisionId: page.revisionId,
-      sections: display,
+      sections: display.sections,
+      summary: display.summary,
     };
   }
 
@@ -135,8 +152,8 @@ export async function openArticle(title: string): Promise<OpenResult> {
 
   const decision = decideArticle(sectionIds, judgment);
   const display = decision.blocked
-    ? []
-    : await displaySections(sections, decision.shown, passingImages(imageIds, judgment), page.wiki);
+    ? { sections: [], summary: null }
+    : await displayArticle(sections, decision.shown, passingImages(imageIds, judgment), page.wiki);
 
   await storeChecked(rules, page, decision.blocked, display, judgment);
 
@@ -154,36 +171,52 @@ export async function openArticle(title: string): Promise<OpenResult> {
     title: page.title,
     wiki: page.wiki,
     revisionId: page.revisionId,
-    sections: display,
+    sections: display.sections,
+    summary: display.summary,
   };
 }
 
-async function displaySections(
+async function displayArticle(
   sections: ArticleSection[],
   shown: string[],
   allowedImages: string[],
   wiki: WikiPage["wiki"],
-): Promise<DisplaySection[]> {
+): Promise<DisplayArticle> {
   const visible = shownSections(sections, shown);
   const allowed = new Set(allowedImages);
   const candidates = sectionImages(visible).filter((image) => allowed.has(image.id));
   const licensed = await showableImages(candidates, wiki);
-  return visible.map((section) => ({
-    id: section.id,
-    title: section.title,
-    blocks: section.blocks.flatMap((block): DisplayBlock[] => {
-      if (block.type !== "image") return [block];
-      const image = licensed.get(block.image.id);
-      return image ? [{ type: "image", image }] : [];
-    }),
-  }));
+  const core = visible.find((section) => section.id === "core");
+  return {
+    sections: visible.map((section) => ({
+      id: section.id,
+      title: section.title,
+      blocks: section.blocks.flatMap((block): DisplayBlock[] => {
+        if (block.type !== "image") return [block];
+        const image = licensed.get(block.image.id);
+        return image ? [{ type: "image", image }] : [];
+      }),
+    })),
+    summary: displaySummary(core?.summary, licensed),
+  };
+}
+
+function displaySummary(summary: ArticleSummary | undefined, licensed: Map<string, ShownImage>): DisplaySummary | null {
+  if (!summary) return null;
+  const image = summary.image ? licensed.get(summary.image.id) ?? null : null;
+  return {
+    title: summary.title,
+    caption: image ? summary.caption : "",
+    image,
+    rows: summary.rows,
+  };
 }
 
 async function storeChecked(
   rules: Rules,
   page: WikiPage,
   blocked: boolean,
-  display: DisplaySection[],
+  display: DisplayArticle,
   judgment: unknown,
 ): Promise<void> {
   await sql(

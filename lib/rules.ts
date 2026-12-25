@@ -105,6 +105,7 @@ export function rulesKey(rules: Rules): string {
     custom: rules.custom.trim(),
     model: MODEL_ID,
     images: 3,
+    reader: 1,
   });
 }
 

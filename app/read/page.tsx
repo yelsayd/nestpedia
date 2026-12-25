@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppHeader } from "../AppHeader";
+import { rememberHere, takePrevious } from "../nav";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 type Part = { text: string; title?: string };
@@ -22,7 +23,13 @@ type Block =
   | { type: "ul"; items: Part[][] }
   | { type: "image"; image: ShownImage };
 type Section = { id: string; title: string; blocks: Block[] };
-type Article = { title: string; wiki: string; revisionId: number; sections: Section[] };
+type Summary = {
+  title: string;
+  caption: string;
+  image: ShownImage | null;
+  rows: Array<{ label: string; parts: Part[] }>;
+};
+type Article = { title: string; wiki: string; revisionId: number; sections: Section[]; summary: Summary | null };
 
 function Parts({ parts, onOpen }: { parts: Part[]; onOpen: (title: string) => void }) {
   return (
@@ -40,6 +47,34 @@ function Parts({ parts, onOpen }: { parts: Part[]; onOpen: (title: string) => vo
   );
 }
 
+function BackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path fill="currentColor" d="M14.5 5.5 8 12l6.5 6.5 1.4-1.4L10.8 12l5.1-5.1z" />
+    </svg>
+  );
+}
+
+function ArticleImage({ image }: { image: ShownImage }) {
+  return (
+    <figure className="article-image">
+      <img
+        src={image.src}
+        alt={image.alt || image.caption}
+        width={image.width ?? undefined}
+        height={image.height ?? undefined}
+      />
+      {image.caption ? <figcaption>{image.caption}</figcaption> : null}
+      <p className="image-credit">
+        {image.credit ? `${image.credit}. ` : ""}
+        {image.licenseUrl ? <a href={image.licenseUrl}>{image.license}</a> : image.license}
+        {". "}
+        <a href={image.fileUrl}>File page</a>
+      </p>
+    </figure>
+  );
+}
+
 function Reader() {
   const router = useRouter();
   const params = useSearchParams();
@@ -48,6 +83,10 @@ function Reader() {
   const [notice, setNotice] = useState("");
   const started = useRef<number>(Date.now());
   const articleRef = useRef<Article | null>(null);
+
+  useEffect(() => {
+    rememberHere();
+  }, [title]);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,6 +106,7 @@ function Reader() {
             wiki: body.wiki,
             revisionId: body.revisionId,
             sections: body.sections,
+            summary: body.summary ?? null,
           };
           articleRef.current = next;
           setArticle(next);
@@ -105,17 +145,22 @@ function Reader() {
     router.push(`/read?title=${encodeURIComponent(next)}`);
   }
 
+  function goBack() {
+    router.push(takePrevious());
+  }
+
   if (!article) {
     return (
       <>
-        <AppHeader mode="reader" />
+        <AppHeader mode="reader" readerSearch />
         <main className="shell">
           {notice ? (
             <div className="panel">
               <p className="note">{notice}</p>
               <div className="actions">
-                <button type="button" className="primary" onClick={() => router.push("/")}>
-                  Back to search
+                <button type="button" className="back-button" onClick={goBack}>
+                  <BackIcon />
+                  Back
                 </button>
               </div>
             </div>
@@ -129,61 +174,94 @@ function Reader() {
     );
   }
 
+  const contents = article.sections.flatMap((section) => {
+    if (section.id === "core") return [];
+    const items = [{ id: section.id, title: section.title, level: 2 }];
+    section.blocks.forEach((block, index) => {
+      if (block.type === "h3") items.push({ id: `${section.id}-h3-${index}`, title: block.text, level: 3 });
+    });
+    return items;
+  });
+
   return (
     <>
-      <AppHeader mode="reader" />
+      <AppHeader mode="reader" readerSearch />
       <main className="shell article">
-      <div className="top">
-        <button type="button" className="quiet" onClick={() => router.push("/")}>
-          Back
-        </button>
-      </div>
-      <h1>{article.title}</h1>
-      {article.sections.map((section) => (
-        <section key={section.id}>
-          {section.id === "core" ? null : <h2>{section.title}</h2>}
-          {section.blocks.map((block, index) => {
-            if (block.type === "image") {
-              const image = block.image;
-              return (
-                <figure className="article-image" key={index}>
-                  <img
-                    src={image.src}
-                    alt={image.alt || image.caption}
-                    width={image.width ?? undefined}
-                    height={image.height ?? undefined}
-                  />
-                  {image.caption ? <figcaption>{image.caption}</figcaption> : null}
-                  <p className="image-credit">
-                    {image.credit ? `${image.credit}. ` : ""}
-                    {image.licenseUrl ? <a href={image.licenseUrl}>{image.license}</a> : image.license}
-                    {". "}
-                    <a href={image.fileUrl}>File page</a>
-                  </p>
-                </figure>
-              );
-            }
-            if (block.type === "h3") return <h3 key={index}>{block.text}</h3>;
-            if (block.type === "ul") {
-              return (
-                <ul key={index}>
-                  {block.items.map((item, itemIndex) => (
-                    <li key={itemIndex}>
-                      <Parts parts={item} onOpen={openTitle} />
-                    </li>
+        <div className="top">
+          <button type="button" className="back-button" onClick={goBack}>
+            <BackIcon />
+            Back
+          </button>
+        </div>
+        <h1>{article.title}</h1>
+        {article.summary ? (
+          <aside className="summary-card">
+            <h2>{article.summary.title}</h2>
+            {article.summary.image ? <ArticleImage image={article.summary.image} /> : null}
+            {article.summary.image && article.summary.caption && !article.summary.image.caption ? (
+              <p className="summary-caption">{article.summary.caption}</p>
+            ) : null}
+            {article.summary.rows.length ? (
+              <>
+                <h3>Classification</h3>
+                <dl>
+                  {article.summary.rows.map((row) => (
+                    <div className="summary-row" key={row.label}>
+                      <dt>{row.label}</dt>
+                      <dd>
+                        <Parts parts={row.parts} onOpen={openTitle} />
+                      </dd>
+                    </div>
                   ))}
-                </ul>
+                </dl>
+              </>
+            ) : null}
+          </aside>
+        ) : null}
+        {contents.length ? (
+          <nav className="toc" aria-label="Contents">
+            <h2>Contents</h2>
+            <ol>
+              {contents.map((item) => (
+                <li key={item.id} className={item.level === 3 ? "toc-sub" : undefined}>
+                  <a href={`#${encodeURIComponent(item.id)}`}>{item.title}</a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : null}
+        {article.sections.map((section) => (
+          <section key={section.id} id={section.id}>
+            {section.id === "core" ? null : <h2>{section.title}</h2>}
+            {section.blocks.map((block, index) => {
+              if (block.type === "image") return <ArticleImage image={block.image} key={index} />;
+              if (block.type === "h3") {
+                return (
+                  <h3 key={index} id={`${section.id}-h3-${index}`}>
+                    {block.text}
+                  </h3>
+                );
+              }
+              if (block.type === "ul") {
+                return (
+                  <ul key={index}>
+                    {block.items.map((item, itemIndex) => (
+                      <li key={itemIndex}>
+                        <Parts parts={item} onOpen={openTitle} />
+                      </li>
+                    ))}
+                  </ul>
+                );
+              }
+              return (
+                <p key={index}>
+                  <Parts parts={block.parts} onOpen={openTitle} />
+                </p>
               );
-            }
-            return (
-              <p key={index}>
-                <Parts parts={block.parts} onOpen={openTitle} />
-              </p>
-            );
-          })}
-        </section>
-      ))}
-      <p className="source">Text and images from Wikipedia.</p>
+            })}
+          </section>
+        ))}
+        <p className="source">Text and images from Wikipedia.</p>
       </main>
     </>
   );

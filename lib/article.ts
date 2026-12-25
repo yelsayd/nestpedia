@@ -18,11 +18,24 @@ export type Block =
   | { type: "ul"; items: Part[][] }
   | { type: "image"; image: CandidateImage };
 
+export type SummaryRow = {
+  label: string;
+  parts: Part[];
+};
+
+export type ArticleSummary = {
+  title: string;
+  caption: string;
+  image: CandidateImage | null;
+  rows: SummaryRow[];
+};
+
 export type ArticleSection = {
   id: string;
   title: string;
   blocks: Block[];
   text: string;
+  summary?: ArticleSummary;
 };
 
 const SKIP_TITLES = new Set(
@@ -141,10 +154,7 @@ function blocksFrom(root: HTMLElement): Block[] {
       const tag = node.tagName?.toLowerCase() ?? "";
       const classes = node.getAttribute("class") ?? "";
       if (/\b(navbox|metadata|mw-editsection|reference|noprint)\b/.test(classes)) continue;
-      if (/\binfobox\b/.test(classes)) {
-        for (const image of infoboxImages(node)) blocks.push({ type: "image", image });
-        continue;
-      }
+      if (/\binfobox\b/.test(classes)) continue;
       if (DROP.has(tag) || tag === "h2") continue;
       if (tag === "figure") {
         const image = imageFromFigure(node);
@@ -220,6 +230,12 @@ export function splitArticle(html: string, articleTitle: string): ArticleSection
       text: displayTitle(articleTitle),
     });
   }
+  const core = result.find((section) => section.id === "core");
+  const summary = extractSummary(content, articleTitle);
+  if (core && summary) {
+    core.summary = summary;
+    core.text = [core.text, summaryText(summary)].filter(Boolean).join("\n");
+  }
   return result;
 }
 
@@ -231,6 +247,7 @@ export function shownSections(sections: ArticleSection[], shown: string[]): Arti
 export function sectionImages(sections: ArticleSection[]): CandidateImage[] {
   const images: CandidateImage[] = [];
   for (const section of sections) {
+    if (section.summary?.image) images.push(section.summary.image);
     for (const block of section.blocks) {
       if (block.type === "image") images.push(block.image);
     }
@@ -253,19 +270,68 @@ function imageFromFigure(figure: HTMLElement): CandidateImage | null {
   return candidateFrom(img, caption);
 }
 
-function infoboxImages(table: HTMLElement): CandidateImage[] {
-  const images: CandidateImage[] = [];
+function extractSummary(root: HTMLElement, articleTitle: string): ArticleSummary | null {
+  const table = root.querySelector("table.infobox");
+  if (!table) return null;
   const rows = table.querySelectorAll("tr");
+  let title = displayTitle(articleTitle);
+  let caption = "";
+  let image: CandidateImage | null = null;
+  const summaryRows: SummaryRow[] = [];
+  let inClassification = false;
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
+    const cells = row.childNodes
+      .map((node) => node as HTMLElement)
+      .filter((node) => {
+        const tag = node.tagName?.toLowerCase() ?? "";
+        return tag === "td" || tag === "th";
+      });
+    const text = plainText(row);
+    if (!text && !row.querySelector("img")) continue;
+    if (index === 0 && text) title = text;
     const img = row.querySelector("img");
-    if (!img) continue;
-    const next = rows[index + 1];
-    const caption = next && !next.querySelector("th") && next.querySelectorAll("td").length === 1 ? plainText(next) : "";
-    const image = candidateFrom(img, caption);
-    if (image) images.push(image);
+    if (img && !image) {
+      const next = rows[index + 1];
+      const nextCells = next
+        ? next.childNodes
+            .map((node) => node as HTMLElement)
+            .filter((node) => {
+              const tag = node.tagName?.toLowerCase() ?? "";
+              return tag === "td" || tag === "th";
+            })
+        : [];
+      caption = next && nextCells.length === 1 && !next.querySelector("th") ? plainText(next) : "";
+      image = candidateFrom(img, caption);
+      if (image) image = { ...image, id: "image-summary" };
+      continue;
+    }
+    if (caption && text === caption) continue;
+    if (/classification/i.test(text) && cells.length <= 1) {
+      inClassification = true;
+      continue;
+    }
+    if (!inClassification) continue;
+    if (cells.length >= 2) {
+      const label = plainText(cells[0]).replace(/:$/, "");
+      const parts = cleanParts(collectFrom(cells[1]));
+      if (label && parts.length) summaryRows.push({ label, parts });
+    } else if (text) {
+      summaryRows.push({ label: text, parts: [] });
+    }
   }
-  return images;
+  if (!summaryRows.length && !image) return null;
+  return { title, caption: image ? caption : "", image, rows: summaryRows };
+}
+
+function summaryText(summary: ArticleSummary): string {
+  const lines = [summary.title];
+  if (summary.caption) lines.push(summary.caption);
+  for (const row of summary.rows) {
+    const value = row.parts.map((part) => part.text).join("").trim();
+    lines.push(value ? `${row.label}: ${value}` : row.label);
+  }
+  return lines.join("\n");
 }
 
 function candidateFrom(img: HTMLElement, caption: string): CandidateImage | null {

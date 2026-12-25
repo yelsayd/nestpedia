@@ -83,6 +83,31 @@ test("article split keeps the lead and drops references", () => {
   assert.equal(sections[0].blocks[0]?.type, "p");
 });
 
+test("an infobox becomes a summary with classification rows", () => {
+  const html = `<div class="mw-parser-output">
+    <section data-mw-section-id="0">
+      <table class="infobox biota">
+        <tr><th>Otter</th></tr>
+        <tr><td><img resource="./File:Otter.jpg" src="//thumb.wikimedia.org/wikipedia/commons/thumb/o/otter.jpg/250px-otter.jpg" data-file-type="bitmap" width="200" height="120" /></td></tr>
+        <tr><td>Asian small-clawed otter</td></tr>
+        <tr><th>Scientific classification</th></tr>
+        <tr><td>Kingdom:</td><td><a href="./Animal">Animalia</a></td></tr>
+        <tr><td>Order:</td><td>Carnivora</td></tr>
+      </table>
+      <p>Lead text.</p>
+    </section>
+  </div>`;
+  const core = splitArticle(html, "Otter")[0];
+  assert.equal(core?.summary?.title, "Otter");
+  assert.equal(core?.summary?.caption, "Asian small-clawed otter");
+  assert.equal(core?.summary?.image?.id, "image-summary");
+  assert.deepEqual(
+    core?.summary?.rows.map((row) => row.label),
+    ["Kingdom", "Order"],
+  );
+  assert.match(core?.text ?? "", /Kingdom: Animalia/);
+});
+
 test("images need a caption or alt text", () => {
   const html = `<div class="mw-parser-output">
     <section data-mw-section-id="0">

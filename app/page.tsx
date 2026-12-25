@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { AppHeader } from "./AppHeader";
+import { rememberHere } from "./nav";
 import { useEffect, useRef, useState } from "react";
 
 type Hit = { title: string; key: string };
@@ -15,6 +16,10 @@ export default function HomePage() {
   const [notice, setNotice] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const restored = useRef(false);
+
+  useEffect(() => {
+    rememberHere();
+  }, []);
 
   useEffect(() => {
     const saved = sessionStorage.getItem("nestpedia_query") ?? "";
