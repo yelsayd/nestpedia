@@ -5,10 +5,10 @@ import type { Crumb } from "./nav";
 
 function HomeIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
       <path
         fill="currentColor"
-        d="M12 4.2 3.5 11.2l1.3 1.5L6 11.7V20h5v-5h2v5h5v-8.3l1.2 1 1.3-1.5z"
+        d="M10 3.5 2.92 9.33l1.08 1.25L5 9.75v6.92h4.17v-4.17h1.66v4.17H15v-6.92l1 .83 1.08-1.25z"
       />
     </svg>
   );

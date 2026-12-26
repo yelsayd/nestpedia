@@ -167,8 +167,14 @@ export function AppHeader({
           </Link>
           {mode === "parent" ? <span className="mode-label">Parent view</span> : null}
         </div>
-        {mode === "reader" && readerSearch ? <ReaderSearch /> : null}
-        {showHeaderCrumbs ? <div className="header-breadcrumbs">{breadcrumbs}</div> : null}
+        {mode === "reader" && readerSearch ? (
+          <div className={`header-main${showHeaderCrumbs ? " has-crumbs" : ""}`}>
+            <ReaderSearch />
+            {showHeaderCrumbs ? <div className="header-breadcrumbs">{breadcrumbs}</div> : null}
+          </div>
+        ) : showHeaderCrumbs ? (
+          <div className="header-breadcrumbs">{breadcrumbs}</div>
+        ) : null}
         {mode === "parent" ? (
           <Link className="reader-return" href="/" onClick={() => void leaveParent()}>
             <BookIcon />
