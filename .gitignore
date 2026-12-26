@@ -5,3 +5,8 @@ node_modules
 .env.*
 *.tsbuildinfo
 next-env.d.ts
+ipad/dist
+ios/App/Pods
+ios/App/build
+ios/App/App/public
+ios/DerivedData

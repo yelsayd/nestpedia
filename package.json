@@ -5,9 +5,13 @@
     "dev": "next dev --port 3000",
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start --port 3000",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --import ./scripts/register-ts.mjs --test tests/*.test.ts",
+    "build:ipad": "vite build --config vite.ipad.config.ts",
+    "preview:ipad": "vite preview --config vite.ipad.config.ts --port 4173",
+    "prepare:ios": "npm run build:ipad && npx cap sync ios && node scripts/prepare-ios.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^8.7.2",
     "@electric-sql/pglite": "^0.3.14",
     "next": "^15.5.9",
     "node-html-parser": "^7.0.1",
@@ -16,10 +20,14 @@
     "react-dom": "^19.2.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
     "@types/node": "^22.19.3",
     "@types/pg": "^8.16.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "typescript": "^5.9.3"
+    "@vitejs/plugin-react": "^5.1.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1"
   }
 }

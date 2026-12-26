@@ -1,4 +1,5 @@
 import type { CandidateImage } from "./article";
+import { wikiHttp, wikiUserAgent } from "./wiki-http";
 import type { Wiki } from "./wikipedia";
 
 export type ShownImage = CandidateImage & {
@@ -13,10 +14,7 @@ type Meta = Record<string, { value?: string } | undefined>;
 const NONFREE = /fair use|non-free|nonfree|all rights reserved/i;
 
 function userAgent(): string {
-  return (
-    process.env.WIKIMEDIA_USER_AGENT?.trim() ||
-    "NestpediaReader/0.1 (local family reader; contact yelsayed@pm.me)"
-  );
+  return wikiUserAgent();
 }
 
 function plain(value: string | undefined): string {
@@ -118,7 +116,7 @@ async function queryImages(
     iiextmetadatafilter:
       "LicenseShortName|LicenseUrl|Artist|Credit|AttributionRequired|UsageTerms|Copyrighted",
   });
-  const response = await fetch(`https://${host}/w/api.php?${params}`, {
+  const response = await wikiHttp(`https://${host}/w/api.php?${params}`, {
     headers: { "User-Agent": userAgent(), Accept: "application/json" },
     signal: AbortSignal.timeout(15000),
   });

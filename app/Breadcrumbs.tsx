@@ -33,6 +33,7 @@ export function Breadcrumbs({
     if (!nav || !measure) return;
 
     function layout() {
+      if (!nav || !measure) return;
       const available = nav.clientWidth;
       const home = measure.querySelector<HTMLElement>("[data-home]");
       const ellipsis = measure.querySelector<HTMLElement>("[data-ellipsis]");

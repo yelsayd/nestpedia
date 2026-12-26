@@ -1,4 +1,5 @@
 import { canonicalTitle, displayTitle, isMainspaceTitle, normalizeTitle } from "./article";
+import { wikiHttp, wikiUserAgent } from "./wiki-http";
 
 export type Wiki = "simple" | "en";
 
@@ -28,10 +29,7 @@ const waiting: Array<() => void> = [];
 let lastStart = 0;
 
 function userAgent(): string {
-  return (
-    process.env.WIKIMEDIA_USER_AGENT?.trim() ||
-    "NestpediaReader/0.1 (local family reader; contact yelsayed@pm.me)"
-  );
+  return wikiUserAgent();
 }
 
 async function acquire(): Promise<void> {
@@ -53,7 +51,7 @@ async function wikiGet(wiki: Wiki, path: string): Promise<Response> {
   await acquire();
   try {
     const url = `https://${HOSTS[wiki]}${path}`;
-    let response = await fetch(url, {
+    let response = await wikiHttp(url, {
       headers: {
         "User-Agent": userAgent(),
         Accept: "application/json",
@@ -64,7 +62,7 @@ async function wikiGet(wiki: Wiki, path: string): Promise<Response> {
     });
     if (response.status === 429 || response.status >= 500) {
       await new Promise((resolve) => setTimeout(resolve, 800));
-      response = await fetch(url, {
+      response = await wikiHttp(url, {
         headers: {
           "User-Agent": userAgent(),
           Accept: "application/json",

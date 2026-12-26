@@ -97,9 +97,8 @@ function ArticleImage({
       {image.caption ? <figcaption>{image.caption}</figcaption> : null}
       <p className="image-credit">
         {image.credit ? `${image.credit}. ` : ""}
-        {image.licenseUrl ? <a href={image.licenseUrl}>{image.license}</a> : image.license}
-        {". "}
-        <a href={image.fileUrl}>File page</a>
+        {image.license}
+        {image.license ? "." : ""}
       </p>
     </figure>
   );

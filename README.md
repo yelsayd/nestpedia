@@ -26,3 +26,16 @@ Local data is stored in `.pglite/`. When `DATABASE_URL` is set, the app uses Pos
 ```bash
 npm test
 ```
+
+## iPad app
+
+The iPad app keeps the reader on the device. It does not need the laptop server. The Gemini key is stored in the iPad Keychain, not in the web bundle or the local database.
+
+```bash
+npm install
+npm run prepare:ios
+```
+
+On a Mac, open `ios/App/App.xcodeproj` in Xcode, sign the Nestpedia target, and install it on the iPad. This repository can build the web bundle and generate the iOS project on Linux. The Xcode compile and iPad install still need a Mac and the iPad.
+
+On the iPad, open Parent, choose a PIN, unlock, and paste the Gemini key. To reset a forgotten PIN, delete Nestpedia and install it again. Then choose a new PIN and paste the Gemini key again. A leftover key from the previous install is discarded. It is not shown, and it does not unlock the parent page.

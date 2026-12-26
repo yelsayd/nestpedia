@@ -221,7 +221,7 @@ export default function ParentPage() {
           <section className="panel">
             <h2>Gemini API key</h2>
             <p className="note">
-              The article check uses this key on the server. The child never sees it, and this page does not show the
+              The article check uses this key. The child never sees it, and this page does not show the
               saved key again. A key saved here is used before GEMINI_API_KEY in the environment.
             </p>
             {state.geminiSource === "parent" ? (
